@@ -190,6 +190,9 @@ kbd,.k{font-family:var(--mono);font-size:.82em;padding:0 .4em;border:1px solid v
 .sr b{text-align:center;font:600 var(--f-m) var(--mono)}
 .sr button{width:2.2em;height:2.2em;border-radius:6px;border:1px solid var(--line);background:rgba(255,255,255,.06)}
 .sr button:disabled{opacity:.3}
+.beq{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.5em;margin:.8em 0;font:600 var(--f-l) var(--mono)}.beq i{font-style:normal;color:var(--dim)}
+.bt{display:grid;justify-items:center;gap:.15em}.bt b{color:var(--ember)}.bt button{width:2em;height:1.6em;font-size:var(--f-s);border-radius:6px;border:1px solid var(--line);background:rgba(255,255,255,.06)}.bt button:disabled{opacity:.3}
+.bal{min-width:0;margin:0 0 .6em}.bal .y{color:#6bd48a}.bal .n{color:var(--ember)}.qsvg .fig{max-width:calc(var(--u)*165px)}
 #codex{z-index:22}
 #fade{position:absolute;inset:0;background:#07050c;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30}
 #rot{display:none}
@@ -239,7 +242,7 @@ kbd,.k{font-family:var(--mono);font-size:.82em;padding:0 .4em;border:1px solid v
   <div id="title" class="modal">
     <div class="in">
       <h1>鍵結熔爐</h1>
-      <p class="sub">高一化學　從物質、原子到化學鍵</p>
+      <p class="sub">高一化學　從物質、原子到反應熱</p>
       <p class="lead">荒廢的實驗室裡，試劑瓶全都失控了。觀察它的資料、判斷它屬於哪一類，再用對的模組擊破它。每個區域對應課本的一個單元，模組就是那個單元的核心概念。學長會在你卡關時給提示，答錯不會扣任何東西。</p>
       <div style="display:flex;gap:.7em;flex-wrap:wrap">
         <button class="btn" id="bStart">開始遊戲</button>
@@ -266,6 +269,8 @@ kbd,.k{font-family:var(--mono);font-size:.82em;padding:0 .4em;border:1px solid v
 <script src="data/atom.js"></script>
 <script src="data/period.js"></script>
 <script src="data/bond.js"></script>
+<script src="data/calc.js"></script>
+<script src="data/heat.js"></script>
 <script src="data/behave.js"></script>
 <script src="js/engine.js"></script>
 </body>

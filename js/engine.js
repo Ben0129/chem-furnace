@@ -493,7 +493,7 @@ function updateBoss(dt) {
 function updateEproj(dt) {
   for (const b of eproj) {
     b.x += b.vx * dt; b.life -= dt;
-    if (b.life <= 0 || tile(Math.floor(b.x / T), Math.floor(b.y / T)) === 1) { b.life = 0; sparks(b.x, b.y, b.kind === 'e' ? '#ffd23f' : '#c9a0ff', 6, 90); continue; }
+    if (b.life <= 0 || tile(Math.floor(b.x / T), Math.floor(b.y / T)) === 1) { b.life = 0; sparks(b.x, b.y, b.kind === 'e' ? '#ffd23f' : b.kind === 'h' ? '#ff9a50' : '#c9a0ff', 6, 90); continue; }
     if (!p.zip && p.inv <= 0 && Math.hypot(b.x - (p.x + p.w / 2), b.y - (p.y + p.h / 2)) < b.r + 11) { b.life = 0; knockPlayer(b.x); if (boss && !S.seen.bossHit) { S.seen.bossHit = true; say('被「迷思彈」擊中只會被彈開，不會扣任何東西。低的彈要跳過，高的彈從下面走。', 6000); } }
   }
   eproj = eproj.filter(b => b.life > 0);
@@ -619,7 +619,7 @@ function unlockAdv(id) {
   if (S.adv[id]) return;
   S.adv[id] = true; updateHud(); persist();
   const a = ADV[id], t = $('toast');
-  t.innerHTML = '<h4>進階筆記</h4><div class="r"><b>' + esc(a.title) + '</b>　' + esc(a.text) + '</div>';
+  t.innerHTML = '<h4>新筆記</h4><div class="r"><b>' + esc(a.title) + '</b>　' + esc(a.text) + '</div>';
   t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 11000);
 }
 function collectCrest(o) {
@@ -664,12 +664,15 @@ function shellSvg(el, cnt) {
   });
   return s + '</svg>';
 }
+/* 選項每次隨機排列；data-o 仍是原本的編號 */
+function shuffled(n) { const a = Array.from({ length: n }, (_, i) => i); for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function openPuzzle(b) {
   const def = PUZ[b.puz]; if (!def) return;
   if (S.puz[b.puz]) { say('這座工作台已經完成了。', 2500); return; }
   pz = { id: b.puz, def, hint: '', wr: 0 };
   if (def.kind === 'classify') pz.items = def.items.map(() => ({ ok: false, bad: [], n: 0 }));
-  if (def.kind === 'choice') { pz.qi = 0; pz.bad = []; pz.solved = false; }
+  if (def.kind === 'choice') { pz.qi = 0; pz.bad = []; pz.solved = false; pz.ord = shuffled(def.qs[0].opts.length); }
+  if (def.kind === 'balance') { pz.ei = 0; pz.co = null; pz.solved = false; }
   if (def.kind === 'order') pz.picked = [];
   if (def.kind === 'shells') { pz.ei = 0; pz.counts = [0, 0, 0, 0]; pz.solved = false; }
   S.scene = 'puzzle'; $('puz').hidden = false; renderPz();
@@ -679,6 +682,12 @@ function finishPuzzle() {
   const def = pz.def, id = pz.id;
   S.puz[id] = true; if (def.gate) S.flags[def.gate] = true;
   closePuzzle(); if (def.adv) unlockAdv(def.adv); persist(); updateHud(); sfx.get(); shake = 0.25; say(def.done, 9000);
+}
+function atomCount(q, co) {
+  const L = {}, R = {}, els = [];
+  const add = (side, ts, off) => ts.forEach((t, i) => { for (const k in t[1]) { if (!els.includes(k)) els.push(k); side[k] = (side[k] || 0) + t[1][k] * co[i + off]; } });
+  add(L, q.l, 0); add(R, q.r, q.l.length);
+  return { els, L, R };
 }
 function renderPz() {
   const def = pz.def; let body = '', extra = '';
@@ -693,8 +702,8 @@ function renderPz() {
     if (pz.items.every(x => x.ok)) extra = '<button class="btn" data-act="finish">完成</button>';
   } else if (def.kind === 'choice') {
     const q = def.qs[pz.qi], last = pz.qi === def.qs.length - 1;
-    body = '<div class="pp">第 ' + (pz.qi + 1) + ' / ' + def.qs.length + ' 題</div>' + (q.fig ? cellFig(q.fig) : '') + '<p class="qq">' + esc(q.q) + '</p><div class="opts">' +
-      q.opts.map((o, i) => '<button class="opt' + (pz.solved && i === q.a ? ' good' : '') + (pz.bad.includes(i) ? ' bad' : '') + '" data-o="' + i + '"' + ((pz.solved || pz.bad.includes(i)) ? ' disabled' : '') + '>' + esc(o) + '</button>').join('') + '</div>' +
+    body = '<div class="pp">第 ' + (pz.qi + 1) + ' / ' + def.qs.length + ' 題</div>' + (q.fig ? cellFig(q.fig) : q.svg ? '<div class="qsvg">' + FIG[q.svg] + '</div>' : '') + '<p class="qq">' + esc(q.q) + '</p><div class="opts">' +
+      pz.ord.map(i => [q.opts[i], i]).map(([o, i]) => '<button class="opt' + (pz.solved && i === q.a ? ' good' : '') + (pz.bad.includes(i) ? ' bad' : '') + '" data-o="' + i + '"' + ((pz.solved || pz.bad.includes(i)) ? ' disabled' : '') + '>' + esc(o) + '</button>').join('') + '</div>' +
       (pz.solved ? '<div class="ex">' + esc(q.ex) + '</div>' : '');
     if (pz.solved) extra = '<button class="btn" data-act="' + (last ? 'finish' : 'next') + '">' + (last ? '完成' : '下一題') + '</button>';
   } else if (def.kind === 'order') {
@@ -704,6 +713,15 @@ function renderPz() {
       return '<button class="chip2' + (pos >= 0 ? ' picked' : '') + '" data-p="' + i + '"' + (pos >= 0 ? ' disabled' : '') + '><span class="no">' + (pos >= 0 ? pos + 1 : '') + '</span><b>' + esc(it.f) + '</b><small>' + esc(it.note) + '</small>' + (done ? '<em>' + esc(it.disp || it.val + ' °C') + '</em>' : '') + '</button>';
     }).join('') + '</div><p class="pp">' + esc(def.seqLabel || '由低到高') + '：' + (pz.picked.map(i => def.items[i].f).join(' < ') || '（尚未選擇）') + '</p>';
     if (done) extra = '<button class="btn" data-act="finish">完成</button>';
+  } else if (def.kind === 'balance') {
+    const q = def.eqs[pz.ei], all = q.l.concat(q.r), last = pz.ei === def.eqs.length - 1;
+    if (!pz.co) pz.co = all.map(() => 1);
+    const { els, L, R } = atomCount(q, pz.co);
+    const term = (t, i) => '<span class="bt"><button data-b="' + i + '" data-d="1" aria-label="' + t[0] + ' 係數加 1"' + (pz.solved ? ' disabled' : '') + '>＋</button><b>' + pz.co[i] + '</b><button data-b="' + i + '" data-d="-1" aria-label="' + t[0] + ' 係數減 1"' + (pz.solved ? ' disabled' : '') + '>−</button></span><span class="bf">' + t[0] + '</span>';
+    body = '<div class="pp">第 ' + (pz.ei + 1) + ' / ' + def.eqs.length + ' 個反應：' + esc(q.name) + '</div><div class="beq">' + q.l.map((t, i) => term(t, i)).join('<i>＋</i>') + '<i>→</i>' + q.r.map((t, i) => term(t, i + q.l.length)).join('<i>＋</i>') + '</div>' +
+      '<table class="tbl bal"><tr><th>原子</th><th>左邊</th><th>右邊</th><th></th></tr>' + els.map(k => '<tr><td>' + k + '</td><td>' + L[k] + '</td><td>' + R[k] + '</td><td class="' + (L[k] === R[k] ? 'y' : 'n') + '">' + (L[k] === R[k] ? '相等' : '不相等') + '</td></tr>').join('') + '</table>' +
+      (pz.solved ? '<div class="ex">' + esc(q.ex) + '</div>' : '');
+    extra = pz.solved ? '<button class="btn" data-act="' + (last ? 'finish' : 'next') + '">' + (last ? '完成' : '下一個反應') + '</button>' : '<button class="btn" data-act="check">確認</button>';
   } else if (def.kind === 'shells') {
     const el = def.els[pz.ei], cnt = pz.counts, tot = cnt.reduce((a, b) => a + b, 0), last = pz.ei === def.els.length - 1;
     body = '<div class="pp">第 ' + (pz.ei + 1) + ' / ' + def.els.length + ' 個元素</div><div class="shw">' + shellSvg(el, cnt) + '<div class="shc"><p class="qq"><b>' + esc(el.name) + ' ' + el.sym + '</b>　原子序 ' + el.z + '，請排入 ' + el.z + ' 個電子（已排 ' + tot + '）</p>' +
@@ -721,10 +739,19 @@ function onPzClick(ev) {
   if (d.act === 'close') { closePuzzle(); return; }
   if (d.act === 'finish') { finishPuzzle(); return; }
   if (d.act === 'next') {
-    if (def.kind === 'choice') { pz.qi++; pz.bad = []; pz.solved = false; }
+    if (def.kind === 'choice') { pz.qi++; pz.bad = []; pz.solved = false; pz.ord = shuffled(def.qs[pz.qi].opts.length); }
+    else if (def.kind === 'balance') { pz.ei++; pz.co = null; pz.solved = false; pz.wr = 0; }
     else if (def.kind === 'shells') { pz.ei++; pz.counts = [0, 0, 0, 0]; pz.solved = false; pz.wr = 0; }
     pz.hint = ''; renderPz(); return;
   }
+  if (d.act === 'check' && def.kind === 'balance') {
+    const q = def.eqs[pz.ei], { els, L, R } = atomCount(q, pz.co);
+    if (pz.co.every((c, i) => c === q.ans[i])) { pz.solved = true; pz.hint = ''; sfx.good(); }
+    else if (els.every(k => L[k] === R[k])) { pz.hint = '原子數都相等了，但係數還能一起約分，化成最簡整數比。'; sfx.bad(); }
+    else { pz.wr++; pz.hint = q.h[Math.min(pz.wr - 1, 1)]; sfx.bad(); }
+    renderPz(); return;
+  }
+  if (d.b !== undefined) { const i = +d.b; pz.co[i] = clamp(pz.co[i] + +d.d, 1, 9); pz.hint = ''; beep(400 + pz.co[i] * 30, .04, 'triangle', .03); renderPz(); return; }
   if (d.act === 'check') {
     const el = def.els[pz.ei], tot = pz.counts.reduce((a, c) => a + c, 0);
     if (tot !== el.z) { pz.hint = '電子總數要等於原子序 ' + el.z + '，目前排了 ' + tot + ' 個。'; sfx.bad(); }
@@ -796,7 +823,7 @@ function closeCodex() {
 
 /* ============ UPDATE ============ */
 function updatePlayer(dt) {
-  p.cd = Math.max(0, p.cd - dt); p.inv = Math.max(0, p.inv - dt); p.stun = Math.max(0, p.stun - dt);
+  p.cd = Math.max(0, p.cd - dt); p.inv = Math.max(0, p.inv - dt); p.stun = Math.max(0, p.stun - dt); p.slow = Math.max(0, (p.slow || 0) - dt);
   p.jumpBuf = Math.max(0, p.jumpBuf - dt); p.intBuf = Math.max(0, p.intBuf - dt);
   if (p.zip) {
     const z = p.zip, cx = p.x + p.w / 2, cy = p.y + p.h / 2, dx = z.x - cx, dy = z.y - cy, d = Math.hypot(dx, dy), st = 780 * dt;
@@ -806,7 +833,7 @@ function updatePlayer(dt) {
     return;
   }
   const dir = (isR() ? 1 : 0) - (isL() ? 1 : 0);
-  if (p.stun <= 0) { p.vx = approach(p.vx, dir * 220, (p.onGround ? 2600 : 1600) * dt); if (dir) p.face = dir; }
+  if (p.stun <= 0) { p.vx = approach(p.vx, dir * (p.slow > 0 ? 125 : 220), (p.onGround ? 2600 : 1600) * dt); if (dir) p.face = dir; }
   else p.vx = approach(p.vx, 0, 200 * dt);
   p.vy = Math.min(900, p.vy + 1800 * dt);
   p.coyote = p.onGround ? 0.1 : p.coyote - dt;
@@ -878,6 +905,20 @@ const ACT = {
     if (e.fly) e.y = e.y0 + Math.sin(e.t * 2.4) * 8;
   },
   inert(e, dt) { walk(e, 18, dt); e.y = e.y0 - 6 + Math.sin(e.t * 1.1) * 10; },
+  burst(e, dt, dx, near) {
+    if (e.st === 'wind') { if (e.tm <= 0) { e.st = 'move'; e.tm = 2.4; for (const d of [-1, 1]) eproj.push({ kind: 'h', x: e.x + e.w / 2 + d * 22, y: FLOOR - 11, vx: d * 190, r: 8, life: 0.75 }); } }
+    else { walk(e, 40, dt); if (e.tm <= 0 && near && Math.abs(dx) < 210) { e.st = 'wind'; e.tm = 0.6; } }
+  },
+  chill(e, dt, dx, near) {
+    walk(e, 26, dt); e.pull = near && Math.abs(dx) < 105;
+    if (e.pull) { if (!p.slow && time - (e.lastTouch || -9) > 3) { e.lastTouch = time; floatText(p.x + p.w / 2, p.y - 16, '能量被吸走，變慢了', ACTS.chill.c); } p.slow = 0.25; }
+  },
+  phase(e, dt) {
+    if (e.tm <= 0) { e.ph = ((e.ph || 0) + 1) % 3; e.tm = 1.7; }
+    const k = e.ph || 0;
+    e.sq = approach(e.sq, k === 1 ? 0.32 : 0, dt * 1.5); e.y = approach(e.y, k === 2 ? e.y0 - 22 + Math.sin(e.t * 3) * 6 : e.y0, 70 * dt);
+    walk(e, [24, 62, 48][k], dt);
+  },
   separate(e, dt) { e.sep = Math.pow(Math.sin(e.t * 0.9), 2); walk(e, 34 * (1 - 0.7 * e.sep), dt); }
 };
 function updateEnemy(e, dt) {
@@ -1150,6 +1191,9 @@ function drawEnemy(e) {
   else if (A === 'slide' && e.st === 'slide') { ctx.globalAlpha = 0.6; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(cx - e.dir * 20, y + 14 + i * 12); ctx.lineTo(cx - e.dir * (34 + i * 6), y + 14 + i * 12); ctx.stroke(); } }
   else if (A === 'conduct' && e.st === 'wind') { ctx.beginPath(); for (let i = 0; i < 9; i++) ctx.lineTo(x - 4 + i * 5.2, by - 6 + (i % 2 ? -7 : 2)); ctx.stroke(); }
   else if (A === 'grab' && e.chase) { ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.arc(cx, y + 24, 29, time * 3, time * 3 + 5.4); ctx.stroke(); }
+  else if (A === 'burst') { ctx.fillStyle = '#ffb347'; const n = e.st === 'wind' ? 7 : 3; for (let i = 0; i < n; i++) { const t = (e.t * 1.4 + i / n) % 1; ctx.globalAlpha = 1 - t; ctx.beginPath(); ctx.arc(cx + Math.sin(i * 2.4 + e.t * 3) * 14, y + 8 - t * 30, 4 * (1 - t) + 1, 0, 7); ctx.fill(); } }
+  else if (A === 'chill') { ctx.globalAlpha = e.pull ? 0.8 : 0.35; const t = 1 - (e.t * 0.7) % 1; ctx.beginPath(); ctx.arc(cx, y + 24, 28 + t * 77, 0, 7); ctx.stroke(); }
+  else if (A === 'phase' && e.ph === 2) { ctx.fillStyle = s.color; for (let i = 0; i < 5; i++) { const a = e.t * 1.2 + i * 1.26; ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * 25, y + 24 + Math.sin(a) * 19, 4, 0, 7); ctx.fill(); } }
   else if (A === 'inert') { ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc(cx, y + 24, 30, 0, 7); ctx.stroke(); }
   ctx.restore();
   if (e.hp < e.maxhp) { ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(e.x, e.y + e.h + 4, e.w, 4); ctx.fillStyle = '#ff7a3c'; ctx.fillRect(e.x, e.y + e.h + 4, e.w * e.hp / e.maxhp, 4); }
@@ -1217,6 +1261,11 @@ function drawProj() {
   }
   for (const b of eproj) {
     ctx.save(); ctx.translate(b.x, b.y);
+    if (b.kind === 'h') {
+      ctx.globalAlpha = clamp(b.life * 3, 0, 1);
+      for (let i = 0; i < 4; i++) { ctx.fillStyle = ['#ffe08a', '#ffb347', '#ff7847', '#c8401f'][i]; ctx.beginPath(); ctx.arc(-Math.sign(b.vx) * i * 6, Math.sin(time * 22 + i) * 2, b.r - i * 1.5, 0, 7); ctx.fill(); }
+      ctx.globalAlpha = 1; ctx.restore(); continue;
+    }
     if (b.kind === 'e') {
       ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 2; ctx.beginPath();
       for (let i = 0; i <= 6; i++) ctx.lineTo(-Math.sign(b.vx) * i * 5, i ? Math.sin(time * 40 + i * 2.2) * 4 : 0);
