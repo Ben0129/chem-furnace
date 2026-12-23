@@ -15,15 +15,17 @@
 | ③ 鍵結熔爐 | 化學鍵（進階：晶格、原子能階） | 離子鍵／共價鍵／金屬鍵／光子 | 完成 |
 | ④ 計量工坊 | 原子量、莫耳與化學計量 | ½／1／2 莫耳 | 完成 |
 | ⑤ 熱焰迴廊 | 化學反應與反應熱 | 放熱反應／吸熱反應／物理變化 | 完成 |
-| ⑥ 溶液深淵 | 濃度、酸鹼、氧化還原 | | 下一批 |
-| ⑦ 綠色之城 | 化學與能源、永續 | | 下一批 |
+| ⑥ 溶液深淵 | 濃度、酸鹼、氧化還原 | 酸性／鹼性／中性／被氧化／被還原 | 完成 |
+| ⑦ 綠色之城 | 化學與能源、永續 | 再生／非再生能源／綠色／待改善製程 | 完成 |
+| 迷思之王 | 七個單元總複習 | 每個階段自動換成該單元的模組 | 完成 |
 
 ## 檔案結構
 
 - `index.html`：版面與樣式
 - `data/core.js`：共用登錄表與房間工具
-- `data/central.js`、`data/atom.js`、`data/period.js`、`data/bond.js`、`data/calc.js`、`data/heat.js`：各區域的物質、迷思、謎題、房間與守關者
-- `data/behave.js`：怪物的 15 種動作模組，依物質性質分類
+- `data/central.js`、`data/atom.js`、`data/period.js`、`data/bond.js`、`data/calc.js`、`data/heat.js`、`data/sol.js`、`data/green.js`：各區域的物質、迷思、謎題、房間與守關者
+- `data/king.js`：最終關「迷思之王」，擊敗七區守關者後開放
+- `data/behave.js`：怪物的 22 種動作模組，依物質性質分類
 - `js/engine.js`：遊戲引擎
 
 新增區域只要寫一個 `data/*.js`，在 `index.html` 的 `data/behave.js` 之前載入，並把新物質的 key 加進 `data/behave.js` 其中一類。

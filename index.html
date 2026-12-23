@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>鍵結熔爐</title>
-<meta name="claude:search" content="鍵結熔爐是一款側向捲軸的類惡魔城動作遊戲，用來複習高一化學的化學鍵與進階知識。玩家在荒廢的實驗室裡觀察近三十種失控的試劑瓶，判斷它屬於離子鍵、共價鍵或金屬鍵，再切換對應的攻擊模組擊破；通關後可挑戰晶格與氫原子能階兩個進階關卡，用謎題工作台與光子模組解鎖機關，並收集圖鑑與迷思卡。深色熔爐風格，鍵盤或觸控操作，也可稱為化學平台遊戲、Metroidvania 教學遊戲。">
+<meta name="claude:search" content="鍵結熔爐是一款側向捲軸的類惡魔城動作遊戲，用來複習高一化學並釐清迷思概念。玩家觀察失控的試劑瓶，判斷它的分類，再切換對應的攻擊模組擊破。七個區域涵蓋物質分類、週期表、化學鍵、莫耳與化學計量、反應熱、溶液與酸鹼及氧化還原、能源與綠色化學，最後挑戰迷思之王。鍵盤或觸控操作，也可稱為化學平台遊戲、Metroidvania 教學遊戲。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
@@ -159,6 +159,7 @@ kbd,.k{font-family:var(--mono);font-size:.82em;padding:0 .4em;border:1px solid v
 #dial small{color:var(--dim);font-size:var(--f-xs)}
 #puz{z-index:21}
 .pzf{position:sticky;bottom:calc(var(--g)*-2);margin:0 calc(var(--g)*-2.4) calc(var(--g)*-2);padding:.1em calc(var(--g)*2.4) calc(var(--g)*1.4);background:var(--panel);border-top:1px solid var(--line)}.pzf .acts{margin-top:.7em}.pzf.ok .hl{display:none}
+.neu{display:flex;align-items:center;gap:1.4em;flex-wrap:wrap}.pz .neu svg.fig{width:calc(var(--u)*130px);flex:none}.neu>div{flex:1;min-width:14em}.neu .tbl{min-width:0;margin:0 0 .7em}.nb{display:flex;gap:.5em;align-items:center;flex-wrap:wrap}.nb b{min-width:4.6em;text-align:center;color:var(--ember);font:700 var(--f-m) var(--mono)}.nb button{padding:.35em .7em;border-radius:6px;border:1px solid var(--line);background:rgba(255,255,255,.06);font:600 var(--f-s) var(--mono)}.nb button:disabled{opacity:.3}
 .pz .qsvg svg.fig{max-width:calc(var(--u)*170px)}
 .pz svg.fig{max-width:calc(var(--u)*230px)}
 .pz .pi{margin:.2em 0 .8em;font:400 var(--f-m)/1.6 var(--hand);color:var(--dim)}
@@ -244,7 +245,7 @@ kbd,.k{font-family:var(--mono);font-size:.82em;padding:0 .4em;border:1px solid v
   <div id="title" class="modal">
     <div class="in">
       <h1>鍵結熔爐</h1>
-      <p class="sub">高一化學　從物質、原子到反應熱</p>
+      <p class="sub">高一化學　從物質、原子到永續化學</p>
       <p class="lead">荒廢的實驗室裡，試劑瓶全都失控了。觀察它的資料、判斷它屬於哪一類，再用對的模組擊破它。每個區域對應課本的一個單元，模組就是那個單元的核心概念。學長會在你卡關時給提示，答錯不會扣任何東西。</p>
       <div style="display:flex;gap:.7em;flex-wrap:wrap">
         <button class="btn" id="bStart">開始遊戲</button>
@@ -273,6 +274,9 @@ kbd,.k{font-family:var(--mono);font-size:.82em;padding:0 .4em;border:1px solid v
 <script src="data/bond.js"></script>
 <script src="data/calc.js"></script>
 <script src="data/heat.js"></script>
+<script src="data/sol.js"></script>
+<script src="data/green.js"></script>
+<script src="data/king.js"></script>
 <script src="data/behave.js"></script>
 <script src="js/engine.js"></script>
 </body>

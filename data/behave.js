@@ -16,7 +16,7 @@ const ACTS = {
   drift: { name: '氣體飄散', c: '#cfe9e0', why: '常溫是氣體，粒子之間距離大，會四處擴散。', tip: '它忽高忽低，等它飄低，或跳起來打。',
     subs: ['HCl', 'CH4', 'NH3', 'O2_m', 'O3', 'CO2_m', 'q_CO2', 'q_O2', 'q_O2n', 'q_N2', 'q_H2', 'q_NH3'] },
   flow: { name: '液體流動', c: '#7fc4ff', why: '常溫是液體，沒有固定形狀，會流動。', tip: '它壓扁後會往前湧，抓準落地的時機。',
-    subs: ['EtOH', 'Hg', 'H2O_m', 'q_H2O', 'q_H2On'] },
+    subs: ['EtOH', 'Hg', 'H2O_m', 'q_H2O', 'q_H2On', 's_lemon', 's_vin', 's_soda', 's_dil', 's_soap', 's_NH3', 's_bak', 's_salt', 's_sug', 's_alc', 's_pure', 's_mixn'] },
   conduct: { name: '導電脈衝', c: '#ffd23f', why: '金屬有自由電子，固態就能導電。', tip: '它會沿地面送出電子脈衝，跳過去。',
     subs: ['Fe', 'Cu', 'Al', 'Zn', 'Ag', 'Au', 'W', 'Cu_m', 'Alloy', 'q_Al'] },
   react: { name: '活潑爆衝', c: '#ff7a6b', why: '鹼金屬容易失去價電子，活性大：Li < Na < K。', tip: '活性愈大，跳得愈快愈急。',
@@ -32,7 +32,21 @@ const ACTS = {
   chill: { name: '吸熱降溫', c: '#66c8ff', why: '反應從周圍吸收能量。', tip: '靠近它時能量被吸走，你會變慢。保持距離攻擊。',
     subs: ['h_CaCO3', 'h_elec', 'h_photo', 'h_cold'] },
   phase: { name: '三態變換', c: '#c3b6e8', why: '只有狀態改變，粒子還是同一種。', tip: '它在固、液、氣之間變換，怎麼變都打得到。',
-    subs: ['h_melt', 'h_vap', 'h_cond', 'h_subl'] }
+    subs: ['h_melt', 'h_vap', 'h_cond', 'h_subl'] },
+  corrode: { name: '腐蝕滴液', c: '#e6d36a', why: '強酸與強鹼幾乎完全解離，H⁺ 或 OH⁻ 濃度高，腐蝕性強。', tip: '它會在地上留下腐蝕液，跳過去，或等它乾掉。',
+    subs: ['s_HCl', 's_NaOH', 's_lime'] },
+  give: { name: '釋出電子', c: '#ffb03b', why: '被氧化的物質會失去電子。', tip: '它震動後往兩側送出電子，跳起來躲開。',
+    subs: ['r_Mg', 'r_Fe', 'r_Zn', 'r_Na', 'r_VC'] },
+  take: { name: '吸引電子', c: '#c79bff', why: '被還原的物質會得到電子。', tip: '靠近時會被慢慢拉過去，往反方向走就能掙脫。',
+    subs: ['r_Cu', 'r_Cl', 'r_OCl', 'r_Ag'] },
+  renew: { name: '持續補充', c: '#6fd36a', why: '再生能源能在短時間內不斷補充。', tip: '停手太久它就會恢復，要連續命中。',
+    subs: ['e_solar', 'e_wind', 'e_hydro', 'e_geo', 'e_bio'] },
+  deplete: { name: '愈用愈少', c: '#b08968', why: '非再生能源存量有限，用掉就難以補充。', tip: '它每噴一次能量就縮小一點，用完就只能慢慢走。',
+    subs: ['e_coal', 'e_oil', 'e_gas', 'e_nuc', 'e_ice'] },
+  clean: { name: '零廢棄', c: '#3fd6b0', why: '從源頭減少廢棄物，不留下有害物質。', tip: '它不會留下任何東西，碰到也沒事。',
+    subs: ['g_add', 'g_h2o2', 'g_eoN', 'g_sco2', 'g_ibu', 'g_enz'] },
+  waste: { name: '沿路排放', c: '#d6a03f', why: '製程產生副產物或有害廢液。', tip: '它邊走邊留下廢液，看準空隙跳過去。',
+    subs: ['g_dcm', 'g_eoO', 'g_treat', 'g_h2'] }
 };
 for (const id in ACTS) for (const s of ACTS[id].subs) SUBST[s].act = id;
 

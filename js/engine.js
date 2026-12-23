@@ -97,7 +97,10 @@ function loadRoom(id, doorId) {
   fixSel(); updateHud(); updateBossBar(); if (S.scene !== 'title') persist();
 }
 function regionOf(id) { return REGIONS.find(R => R.rooms.includes(id)) || null; }
-function roomMods() { return (room && room.mods) || (room && room.region && room.region.mods) || Object.keys(BT); }
+function roomMods() {
+  if (boss && room.boss) { const ph = boss.def.phases[boss.phase]; if (ph.mods) return ph.mods; }
+  return (room && room.mods) || (room && room.region && room.region.mods) || Object.keys(BT);
+}
 function fixSel() {
   const ms = roomMods();
   if (!ms.includes(S.sel) || !S.modules[S.sel]) S.sel = ms.find(m => S.modules[m]) || null;
@@ -466,7 +469,7 @@ function bossPhaseDone() {
   S.codex[ph.sub] = true;
   if (!S.myth[ph.mythId]) { S.myth[ph.mythId] = true; toastMyth(ph.mythId); }
   sparks(boss.x + boss.w / 2, boss.y + boss.h / 2, BT[s.type].c, 40, 320); sfx.kill(); shake = 0.4; eproj = [];
-  if (boss.phase < def.phases.length - 1) { boss.phase++; boss.hp = 3; boss.inv = 1.6; boss.atk = 2.6; }
+  if (boss.phase < def.phases.length - 1) { boss.phase++; boss.hp = 3; boss.inv = 1.6; boss.atk = 2.6; fixSel(); }
   else { boss.dead = true; boss.die = 2.6; S.flags[def.flag] = true; sfx.get(); }
   updateHud(); updateBossBar(); persist();
 }
@@ -486,14 +489,15 @@ function updateBoss(dt) {
   if (boss.atk <= 0) {
     boss.atk = 2.3; boss.low = !boss.low;
     const dir = dx >= 0 ? 1 : -1;
-    eproj.push({ x: bc + dir * 50, y: boss.low ? FLOOR - 14 : FLOOR - 84, vx: dir * 200, r: 12, life: 6 });
+    if (boss.def.king && boss.phase % 2) { for (const d of [-1, 1]) eproj.push({ kind: 'h', x: bc + d * 56, y: FLOOR - 12, vx: d * 190, r: 9, life: 2.4 }); }
+    else eproj.push({ x: bc + dir * 50, y: boss.low ? FLOOR - 14 : FLOOR - 84, vx: dir * 200, r: 12, life: 6 });
   }
   if (!p.zip && p.inv <= 0 && ov({ x: p.x + 3, y: p.y + 3, w: p.w - 6, h: p.h - 6 }, { x: boss.x + 14, y: boss.y + 10, w: boss.w - 28, h: boss.h - 10 })) knockPlayer(bc);
 }
 function updateEproj(dt) {
   for (const b of eproj) {
     b.x += b.vx * dt; b.life -= dt;
-    if (b.life <= 0 || tile(Math.floor(b.x / T), Math.floor(b.y / T)) === 1) { b.life = 0; sparks(b.x, b.y, b.kind === 'e' ? '#ffd23f' : b.kind === 'h' ? '#ff9a50' : '#c9a0ff', 6, 90); continue; }
+    if (b.life <= 0 || tile(Math.floor(b.x / T), Math.floor(b.y / T)) === 1) { b.life = 0; if (b.kind !== 'c' && b.kind !== 'w') sparks(b.x, b.y, b.kind === 'e' ? '#ffd23f' : b.kind === 'h' ? '#ff9a50' : '#c9a0ff', 6, 90); continue; }
     if (!p.zip && p.inv <= 0 && Math.hypot(b.x - (p.x + p.w / 2), b.y - (p.y + p.h / 2)) < b.r + 11) { b.life = 0; knockPlayer(b.x); if (boss && !S.seen.bossHit) { S.seen.bossHit = true; say('被「迷思彈」擊中只會被彈開，不會扣任何東西。低的彈要跳過，高的彈從下面走。', 6000); } }
   }
   eproj = eproj.filter(b => b.life > 0);
@@ -511,7 +515,7 @@ function showEnd(def) {
   const el = $('end');
   el.innerHTML = '<div class="sheet"><div class="eyebrow">' + esc(E.eyebrow) + '</div><h2>' + esc(E.title) + '</h2>' +
     '<p style="font:400 var(--f-m)/1.7 var(--hand);margin:.5em 0">' + esc(E.text) + '</p>' +
-    '<div class="stats"><div><b>' + subs.filter(s => S.codex[s]).length + '/' + subs.length + '</b>本區物質圖鑑</div><div><b>' + myths.filter(m => S.myth[m]).length + '/' + myths.length + '</b>本區迷思破解</div><div><b>' + codexCount() + '/' + codexTotal() + '</b>全部圖鑑</div></div>' +
+    '<div class="stats">' + (subs.length ? '<div><b>' + subs.filter(s => S.codex[s]).length + '/' + subs.length + '</b>本區物質圖鑑</div>' : '') + '<div><b>' + myths.filter(m => S.myth[m]).length + '/' + myths.length + '</b>本區迷思破解</div><div><b>' + codexCount() + '/' + codexTotal() + '</b>全部圖鑑</div></div>' +
     '<ul>' + E.bullets.map(b => '<li>' + esc(b) + '</li>').join('') + '</ul>' +
     '<div class="acts"><button class="btn ghosty" id="endCodex">翻開圖鑑</button><button class="btn" id="endNext">' + esc(E.nextLabel || '繼續探索') + '　<kbd>Enter</kbd></button></div></div>';
   el.hidden = false;
@@ -673,6 +677,7 @@ function openPuzzle(b) {
   if (def.kind === 'classify') pz.items = def.items.map(() => ({ ok: false, bad: [], n: 0 }));
   if (def.kind === 'choice') { pz.qi = 0; pz.bad = []; pz.solved = false; pz.ord = shuffled(def.qs[0].opts.length); }
   if (def.kind === 'balance') { pz.ei = 0; pz.co = null; pz.solved = false; }
+  if (def.kind === 'neut') { pz.ei = 0; pz.v = 0; pz.solved = false; }
   if (def.kind === 'order') pz.picked = [];
   if (def.kind === 'shells') { pz.ei = 0; pz.counts = [0, 0, 0, 0]; pz.solved = false; }
   S.scene = 'puzzle'; $('puz').hidden = false; renderPz();
@@ -688,6 +693,16 @@ function atomCount(q, co) {
   const add = (side, ts, off) => ts.forEach((t, i) => { for (const k in t[1]) { if (!els.includes(k)) els.push(k); side[k] = (side[k] || 0) + t[1][k] * co[i + off]; } });
   add(L, q.l, 0); add(R, q.r, q.l.length);
   return { els, L, R };
+}
+/* 中和台：都當成完全解離計算 */
+function neutState(q, v) {
+  const h = q.ca * q.va * q.na, o = q.cb * v, d = Math.round((h - o) * 1e6) / 1e6, vol = q.va + v;
+  const ph = d === 0 ? 7 : d > 0 ? -Math.log10(d / vol) : 14 + Math.log10(-d / vol);
+  return { h, o, d, ph };
+}
+function neutSvg(q, v, st) {
+  const lv = 96 - (q.va + v) * 0.9, c = st.d > 0 ? '#ff6b6b' : st.d < 0 ? '#5b9dff' : '#8fdc9a';
+  return '<svg class="fig" viewBox="0 0 120 120" role="img" aria-label="燒杯"><path d="M22 14 V108 H98 V14" fill="none" stroke="#cfd8f0" stroke-width="3"/><rect x="24" y="' + lv + '" width="72" height="' + (106.5 - lv) + '" fill="' + c + '" opacity=".55"/><text x="60" y="' + (lv + (106 - lv) / 2 + 5) + '" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">' + (st.d > 0 ? '酸性' : st.d < 0 ? '鹼性' : '中性') + '</text></svg>';
 }
 function renderPz() {
   const def = pz.def; let body = '', extra = '';
@@ -722,6 +737,13 @@ function renderPz() {
       '<table class="tbl bal"><tr><th>原子</th><th>左邊</th><th>右邊</th><th></th></tr>' + els.map(k => '<tr><td>' + k + '</td><td>' + L[k] + '</td><td>' + R[k] + '</td><td class="' + (L[k] === R[k] ? 'y' : 'n') + '">' + (L[k] === R[k] ? '相等' : '不相等') + '</td></tr>').join('') + '</table>' +
       (pz.solved ? '<div class="ex">' + esc(q.ex) + '</div>' : '');
     extra = pz.solved ? '<button class="btn" data-act="' + (last ? 'finish' : 'next') + '">' + (last ? '完成' : '下一個反應') + '</button>' : '<button class="btn" data-act="check">確認</button>';
+  } else if (def.kind === 'neut') {
+    const q = def.tasks[pz.ei], st = neutState(q, pz.v), last = pz.ei === def.tasks.length - 1;
+    const b = d => '<button data-v="' + d + '"' + (pz.solved ? ' disabled' : '') + ' aria-label="' + (d > 0 ? '加入 ' : '減少 ') + Math.abs(d) + ' 毫升">' + (d > 0 ? '＋' : '−') + Math.abs(d) + '</button>';
+    body = '<div class="pp">第 ' + (pz.ei + 1) + ' / ' + def.tasks.length + ' 杯</div><p class="qq">燒杯中有 ' + q.ca.toFixed(2) + ' M 的 ' + q.acid + ' ' + q.va + ' mL。要加入幾 mL 的 ' + q.cb.toFixed(2) + ' M ' + q.base + ' 才會剛好中和？</p><div class="neu">' + neutSvg(q, pz.v, st) +
+      '<div><table class="tbl"><tr><th>酸提供的 H⁺</th><th>鹼提供的 OH⁻</th><th>pH</th></tr><tr><td>' + (pz.solved ? st.h.toFixed(1) + ' 毫莫耳' : '？') + '</td><td>' + st.o.toFixed(1) + ' 毫莫耳</td><td>約 ' + st.ph.toFixed(1) + '</td></tr></table>' +
+      '<div class="nb">' + b(-5) + b(-1) + '<b>' + pz.v + ' mL</b>' + b(1) + b(5) + '</div></div></div>' + (pz.solved ? '<div class="ex">' + esc(q.ex) + '</div>' : '');
+    extra = pz.solved ? '<button class="btn" data-act="' + (last ? 'finish' : 'next') + '">' + (last ? '完成' : '下一杯') + '</button>' : '<button class="btn" data-act="check">確認</button>';
   } else if (def.kind === 'shells') {
     const el = def.els[pz.ei], cnt = pz.counts, tot = cnt.reduce((a, b) => a + b, 0), last = pz.ei === def.els.length - 1;
     body = '<div class="pp">第 ' + (pz.ei + 1) + ' / ' + def.els.length + ' 個元素</div><div class="shw">' + shellSvg(el, cnt) + '<div class="shc"><p class="qq"><b>' + esc(el.name) + ' ' + el.sym + '</b>　原子序 ' + el.z + '，請排入 ' + el.z + ' 個電子（已排 ' + tot + '）</p>' +
@@ -742,10 +764,18 @@ function onPzClick(ev) {
   if (d.act === 'finish') { finishPuzzle(); return; }
   if (d.act === 'next') {
     if (def.kind === 'choice') { pz.qi++; pz.bad = []; pz.solved = false; pz.ord = shuffled(def.qs[pz.qi].opts.length); }
+    else if (def.kind === 'neut') { pz.ei++; pz.v = 0; pz.solved = false; pz.wr = 0; }
     else if (def.kind === 'balance') { pz.ei++; pz.co = null; pz.solved = false; pz.wr = 0; }
     else if (def.kind === 'shells') { pz.ei++; pz.counts = [0, 0, 0, 0]; pz.solved = false; pz.wr = 0; }
     pz.hint = ''; renderPz(); return;
   }
+  if (d.act === 'check' && def.kind === 'neut') {
+    const q = def.tasks[pz.ei];
+    if (pz.v === q.ans) { pz.solved = true; pz.hint = ''; sfx.good(); }
+    else { pz.wr++; pz.hint = (pz.v > q.ans ? 'OH⁻ 太多，溶液變成鹼性了。' : '還有 H⁺ 剩下，溶液仍是酸性。') + q.h[Math.min(pz.wr - 1, 1)]; sfx.bad(); }
+    renderPz(); return;
+  }
+  if (d.v !== undefined) { pz.v = clamp(pz.v + +d.v, 0, 60); pz.hint = ''; beep(400 + pz.v * 6, .04, 'triangle', .03); renderPz(); return; }
   if (d.act === 'check' && def.kind === 'balance') {
     const q = def.eqs[pz.ei], { els, L, R } = atomCount(q, pz.co);
     if (pz.co.every((c, i) => c === q.ans[i])) { pz.solved = true; pz.hint = ''; sfx.good(); }
@@ -804,11 +834,11 @@ function openCodex() {
   const seenAct = id => ACTS[id].subs.some(k => S.codex[k]), ids = Object.keys(ACTS);
   const actSec = '<details class="rg"><summary style="--c:#f0eadc"><b>動作圖鑑</b><span>瓶子為什麼這樣動</span><em>' + ids.filter(seenAct).length + ' / ' + ids.length + '</em></summary><div class="grid">' +
     ids.map(id => { const a = ACTS[id]; return seenAct(id) ? '<div class="cc"><div class="t"><span class="chip" style="--c:' + a.c + '">' + esc(a.name) + '</span></div><p>' + esc(a.why) + '</p><p>' + esc(a.tip) + '</p><p style="color:var(--dim)">' + a.subs.filter(k => S.codex[k]).map(k => esc(SUBST[k].name)).filter((f, i, l) => l.indexOf(f) === i).join('、') + '</p></div>' : lock('？？？', '擊破會做這種動作的試劑瓶後解鎖。'); }).join('') + '</div></details>';
-  const secs = REGIONS.slice().sort((a, b) => a.no.localeCompare(b.no)).map(R => {
+  const secs = REGIONS.slice().sort((a, b) => (a.last ? 1 : 0) - (b.last ? 1 : 0) || a.no.localeCompare(b.no)).map(R => {
     const got = R.subs.filter(id => S.codex[id]).length + R.myths.filter(id => S.myth[id]).length + R.advs.filter(id => S.adv[id]).length + R.mods.filter(m => S.modules[m]).length;
     const tot = R.subs.length + R.myths.length + R.advs.length + R.mods.length;
     return '<details class="rg"' + (room && room.region === R ? ' open' : '') + '><summary style="--c:' + R.color + '"><b>' + R.no + ' ' + esc(R.name) + '</b><span>' + esc(R.sub) + '</span><em>' + got + ' / ' + tot + '</em></summary>' +
-      '<h3>模組</h3><div class="grid">' + R.mods.map(cardMod).join('') + '</div>' +
+      (R.mods.length ? '<h3>模組</h3><div class="grid">' + R.mods.map(cardMod).join('') + '</div>' : '') +
       R.groups.map(([t, l]) => { const ids = R.subs.filter(id => SUBST[id].type === t); return '<h3 style="color:' + BT[t].c + '">' + esc(l) + '　' + ids.filter(id => S.codex[id]).length + ' / ' + ids.length + '</h3><div class="grid">' + ids.map(cardSub).join('') + '</div>'; }).join('') +
       '<h3>迷思卡　' + R.myths.filter(m => S.myth[m]).length + ' / ' + R.myths.length + '</h3><div class="grid">' + R.myths.map(cardMyth).join('') + '</div>' +
       (R.advs.length ? '<h3>筆記　' + R.advs.filter(a => S.adv[a]).length + ' / ' + R.advs.length + '</h3><div class="grid">' + R.advs.map(cardAdv).join('') + '</div>' : '') +
@@ -921,8 +951,33 @@ const ACT = {
     e.sq = approach(e.sq, k === 1 ? 0.32 : 0, dt * 1.5); e.y = approach(e.y, k === 2 ? e.y0 - 22 + Math.sin(e.t * 3) * 6 : e.y0, 70 * dt);
     walk(e, [24, 62, 48][k], dt);
   },
+  corrode(e, dt, dx, near) { ACT.flow(e, dt); if (near && (e.drop = (e.drop || 1.5) - dt) <= 0) { e.drop = 2.4; puddle(e, 'c', 2); } },
+  waste(e, dt, dx, near) { walk(e, 48, dt); if (near && (e.drop = (e.drop || 1) - dt) <= 0) { e.drop = 1.8; puddle(e, 'w', 2.6); } },
+  clean(e, dt) { walk(e, 36, dt); e.y = e.y0 - 4 + Math.sin(e.t * 2) * 4; },
+  give(e, dt, dx, near) {
+    if (e.st === 'wind') { if (e.tm <= 0) { e.st = 'move'; e.tm = 2.8; for (const d of [-1, 1]) eproj.push({ kind: 'e', x: e.x + e.w / 2 + d * 22, y: FLOOR - 9, vx: d * 150, r: 6, life: 1.1 }); } }
+    else { walk(e, 34, dt); if (e.tm <= 0 && near && Math.abs(dx) < 240) { e.st = 'wind'; e.tm = 0.6; } }
+  },
+  take(e, dt, dx, near) {
+    walk(e, 24, dt); e.pull = near && Math.abs(dx) < 170 && Math.abs(dx) > 30;
+    if (e.pull && p.onGround && !p.zip) {
+      const s = -Math.sign(dx), c = Math.floor((p.x + p.w / 2 + s * 26) / T);
+      if (tile(c, Math.floor((p.y + p.h + 2) / T)) === 1) moveX(p, s * 55 * dt, solidObjs()); /* 不會把人拉進熔岩 */
+    }
+  },
+  renew(e, dt) {
+    walk(e, 32, dt);
+    if (e.hurt > 0) e.tm = 3; else if (e.tm <= 0) { e.tm = 3; if (e.hp < e.maxhp) { e.hp++; floatText(e.x + e.w / 2, e.y - 28, '補充了', ACTS.renew.c); sparks(e.x + e.w / 2, e.y + 20, ACTS.renew.c, 8, 90); } }
+  },
+  deplete(e, dt, dx, near) {
+    if (e.fuel === undefined) e.fuel = 4;
+    if (e.st === 'wind') { if (e.tm <= 0) { e.st = 'move'; e.tm = 2; e.fuel--; const d = Math.sign(dx) || 1; eproj.push({ kind: 'h', x: e.x + e.w / 2 + d * 22, y: FLOOR - 11, vx: d * 200, r: 8, life: 1 }); if (!e.fuel) floatText(e.x + e.w / 2, e.y - 28, '用完了', ACTS.deplete.c); } }
+    else { walk(e, 12 + 11 * e.fuel, dt); if (e.fuel && e.tm <= 0 && near && Math.abs(dx) < 240) { e.st = 'wind'; e.tm = 0.6; } }
+    e.sq = approach(e.sq, (4 - e.fuel) * 0.1, dt);
+  },
   separate(e, dt) { e.sep = Math.pow(Math.sin(e.t * 0.9), 2); walk(e, 34 * (1 - 0.7 * e.sep), dt); }
 };
+function puddle(e, kind, life) { eproj.push({ kind, x: e.x + e.w / 2 - e.dir * 24, y: FLOOR - 7, vx: 0, r: 7, life, col: SUBST[e.sub].color }); }
 function updateEnemy(e, dt) {
   e.hurt = Math.max(0, e.hurt - dt);
   if (e.dead) { e.die -= dt; return; }
@@ -936,6 +991,7 @@ function updateEnemy(e, dt) {
   if (e.x + e.w > e.patrol[1]) { e.x = e.patrol[1] - e.w; e.dir = -1; e.edge = true; }
   if (!e.ghost && !p.zip && p.inv <= 0 && ov({ x: p.x + 3, y: p.y + 3, w: p.w - 6, h: p.h - 6 }, { x: e.x + 4, y: e.y + 4, w: e.w - 8, h: e.h - 4 })) {
     if (e.act === 'inert') { if (time - (e.lastTouch || -9) > 1.5) { e.lastTouch = time; floatText(e.x + e.w / 2, e.y - 28, '不反應', ACTS.inert.c); } return; }
+    if (e.act === 'clean') return;
     knockPlayer(e.x + e.w / 2);
     if (e.act === 'grab') floatText(p.x + p.w / 2, p.y - 14, '想搶你的電子！', ACTS.grab.c);
     if (!S.seen.touch) { S.seen.touch = true; say('碰到試劑瓶只會被彈開。先按 E 觀察它，動作也是線索：它為什麼這樣動，和它的性質有關。', 7000); }
@@ -1025,7 +1081,7 @@ function drawDoor(d) {
   if (d.locked) { ctx.fillStyle = '#8f86b8'; rr(d.w / 2 - 8, d.h / 2 - 2, 16, 13, 3); ctx.fill(); ctx.strokeStyle = '#8f86b8'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(d.w / 2, d.h / 2 - 2, 5, Math.PI, 0); ctx.stroke(); }
   ctx.restore(); ctx.globalAlpha = 1;
   ctx.font = UIF; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(240,234,220,.8)'; ctx.fillText(d.label, d.x + d.w / 2, d.y - 8);
-  if (ov(p, d)) { ctx.fillStyle = '#ff7a3c'; ctx.fillText(d.locked ? '尚未開放' : '按 ↓ 進入', d.x + d.w / 2, d.y - 26); }
+  if (ov(p, d)) { ctx.fillStyle = '#ff7a3c'; ctx.fillText(d.locked ? (d.lockText || '尚未開放') : '按 ↓ 進入', d.x + d.w / 2, d.y - 26); }
 }
 function drawAltar(o) {
   const taken = S.modules[o.mod], c = BT[o.mod].c;
@@ -1196,6 +1252,12 @@ function drawEnemy(e) {
   else if (A === 'burst') { ctx.fillStyle = '#ffb347'; const n = e.st === 'wind' ? 7 : 3; for (let i = 0; i < n; i++) { const t = (e.t * 1.4 + i / n) % 1; ctx.globalAlpha = 1 - t; ctx.beginPath(); ctx.arc(cx + Math.sin(i * 2.4 + e.t * 3) * 14, y + 8 - t * 30, 4 * (1 - t) + 1, 0, 7); ctx.fill(); } }
   else if (A === 'chill') { ctx.globalAlpha = e.pull ? 0.8 : 0.35; const t = 1 - (e.t * 0.7) % 1; ctx.beginPath(); ctx.arc(cx, y + 24, 28 + t * 77, 0, 7); ctx.stroke(); }
   else if (A === 'phase' && e.ph === 2) { ctx.fillStyle = s.color; for (let i = 0; i < 5; i++) { const a = e.t * 1.2 + i * 1.26; ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * 25, y + 24 + Math.sin(a) * 19, 4, 0, 7); ctx.fill(); } }
+  else if (A === 'give' || A === 'take') {
+    for (let i = 0; i < 3; i++) { const t0 = (e.t * 0.6 + i / 3) % 1, t = A === 'give' ? t0 : 1 - t0, a = i * 2.1 + 0.6; ctx.globalAlpha = (1 - t) * (e.pull || e.st === 'wind' ? 1 : 0.6); ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * (20 + t * 26), y + 24 + Math.sin(a) * (16 + t * 22), 4, 0, 7); ctx.fill(); }
+    if (e.pull) { ctx.globalAlpha = 0.5; ctx.setLineDash([4, 5]); ctx.beginPath(); ctx.arc(cx, y + 24, 34, -time * 2, 5.5 - time * 2); ctx.stroke(); }
+  }
+  else if (A === 'renew') { ctx.globalAlpha = 0.7; ctx.beginPath(); ctx.arc(cx, y + 24, 29, time * 1.5, time * 1.5 + 4.6); ctx.stroke(); }
+  else if (A === 'clean') { ctx.fillStyle = ACTS.clean.c; for (let i = 0; i < 3; i++) { const t = (e.t * 0.5 + i / 3) % 1; ctx.globalAlpha = 1 - t; ctx.beginPath(); ctx.ellipse(cx - 14 + i * 14, y + 6 - t * 18, 5, 2.4, i - 1, 0, 7); ctx.fill(); } }
   else if (A === 'inert') { ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc(cx, y + 24, 30, 0, 7); ctx.stroke(); }
   ctx.restore();
   if (e.hp < e.maxhp) { ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(e.x, e.y + e.h + 4, e.w, 4); ctx.fillStyle = '#ff7a3c'; ctx.fillRect(e.x, e.y + e.h + 4, e.w * e.hp / e.maxhp, 4); }
@@ -1216,9 +1278,13 @@ function drawBoss() {
   ctx.fillStyle = '#ff3d2a'; ctx.beginPath(); ctx.arc(30, 30, 7, 0, 7); ctx.arc(b.w - 30, 30, 7, 0, 7); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.fillRect(26, 28, 4, 4); ctx.fillRect(b.w - 34, 28, 4, 4);
   ctx.fillStyle = '#7a4a2a'; ctx.fillRect(b.w / 2 - 20, 0, 40, 14);
+  if (b.def.king) { ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.moveTo(16, 2); ctx.lineTo(12, -28); ctx.lineTo(32, -13); ctx.lineTo(48, -36); ctx.lineTo(64, -13); ctx.lineTo(84, -28); ctx.lineTo(80, 2); ctx.closePath(); ctx.fill(); for (let i = 0; i < 7; i++) { ctx.fillStyle = i < b.phase || b.dead ? '#4a3d18' : REGIONS.find(R => R.no === '①②③④⑤⑥⑦'[i]).color; ctx.beginPath(); ctx.arc(21 + i * 9, -4, 3.2, 0, 7); ctx.fill(); } }
   if (b.hurt > 0) { ctx.fillStyle = 'rgba(255,255,255,.7)'; rr(0, 14, b.w, b.h - 14, 10); ctx.fill(); }
   ctx.globalAlpha = 1;
-  ctx.font = '600 15px "IBM Plex Mono",monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#10101a'; ctx.fillText((ph.hide || []).includes('name') ? '?' : s.f, b.w / 2, 92);
+  ctx.font = '600 15px "IBM Plex Mono",monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#10101a';
+  const lb = (ph.hide || []).includes('name') ? '?' : s.f, tw = ctx.measureText(lb).width;
+  if (tw > b.w - 42) ctx.font = '700 ' + Math.max(8, Math.floor(15 * (b.w - 42) / tw)) + 'px "IBM Plex Mono",monospace';
+  ctx.fillText(lb, b.w / 2, 90);
   ctx.restore();
 }
 function drawPlayer() {
@@ -1263,6 +1329,11 @@ function drawProj() {
   }
   for (const b of eproj) {
     ctx.save(); ctx.translate(b.x, b.y);
+    if (b.kind === 'c' || b.kind === 'w') {
+      ctx.globalAlpha = clamp(b.life * 2, 0, 1); ctx.fillStyle = ACTS[b.kind === 'c' ? 'corrode' : 'waste'].c; ctx.beginPath(); ctx.ellipse(0, 5, 17, 4, 0, 0, 7); ctx.fill();
+      for (let i = 0; i < 3; i++) { const t = (time * 1.3 + i / 3) % 1; ctx.globalAlpha = (1 - t) * clamp(b.life * 2, 0, 1); ctx.beginPath(); ctx.arc(-9 + i * 9, 3 - t * 13, 2.6, 0, 7); ctx.fill(); }
+      ctx.globalAlpha = 1; ctx.restore(); continue;
+    }
     if (b.kind === 'h') {
       ctx.globalAlpha = clamp(b.life * 3, 0, 1);
       for (let i = 0; i < 4; i++) { ctx.fillStyle = ['#ffe08a', '#ffb347', '#ff7847', '#c8401f'][i]; ctx.beginPath(); ctx.arc(-Math.sign(b.vx) * i * 6, Math.sin(time * 22 + i) * 2, b.r - i * 1.5, 0, 7); ctx.fill(); }
@@ -1370,5 +1441,5 @@ try { window.claude?.hot?.snapshot?.(() => (S.scene === 'title' ? {} : saveData(
 const hot = window.claude && window.claude.hot;
 if (hot && hot.ready) hot.ready(d => boot(d)); else boot(hot && hot.data ? hot.data : {});
 
-window.__bf = { S, p, loadRoom, roomMods, pickIdx, pickMod, showEnd, endContinue, openCodex, closeCodex, openSeal, codexCount, codexTotal, describe, get obsList() { return obsList; }, get enemies() { return enemies; }, get objs() { return objs; }, get boss() { return boss; }, hitEnemy, hitBoss, fire, startGame, openCard, closeCard, openPuzzle, atomHit, stepEnergy, ENERGIES, onPzClick, get pz() { return pz; }, get room() { return room; }, get proj() { return proj; }, enterObserve, giveHint, collectObs };
+window.__bf = { S, p, get eproj() { return eproj; }, get doors() { return doors; }, loadRoom, roomMods, pickIdx, pickMod, showEnd, endContinue, openCodex, closeCodex, openSeal, codexCount, codexTotal, describe, get obsList() { return obsList; }, get enemies() { return enemies; }, get objs() { return objs; }, get boss() { return boss; }, hitEnemy, hitBoss, fire, startGame, openCard, closeCard, openPuzzle, atomHit, stepEnergy, ENERGIES, onPzClick, get pz() { return pz; }, get room() { return room; }, get proj() { return proj; }, enterObserve, giveHint, collectObs };
 })();
