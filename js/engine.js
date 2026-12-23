@@ -729,9 +729,11 @@ function renderPz() {
       (pz.solved ? '<div class="ex">' + esc(el.ex) + '</div>' : '');
     extra = pz.solved ? '<button class="btn" data-act="' + (last ? 'finish' : 'next') + '">' + (last ? '完成' : '下一個元素') + '</button>' : '<button class="btn" data-act="check">確認</button>';
   }
-  $('puz').innerHTML = '<div class="sheet pz"><div class="eyebrow">' + esc(def.eyebrow) + '</div><h2>' + esc(def.title) + '</h2><p class="pi">' + esc(def.intro) + '</p>' + body +
-    '<div class="hl' + (pz.hint ? '' : ' empty') + '" id="pzh">' + (pz.hint ? '<b>學長</b>' + esc(pz.hint) : '') + '</div>' +
-    '<div class="acts"><button class="btn ghosty" data-act="close">先離開</button>' + extra + '</div></div>';
+  const old = $('puz').querySelector('.sheet'), keep = old && old.dataset.k === pz.id + (pz.qi || pz.ei || 0) ? old.scrollTop : 0;
+  $('puz').innerHTML = '<div class="sheet pz" data-k="' + pz.id + (pz.qi || pz.ei || 0) + '"><div class="eyebrow">' + esc(def.eyebrow) + '</div><h2>' + esc(def.title) + '</h2><p class="pi">' + esc(def.intro) + '</p>' + body +
+    '<div class="pzf' + (pz.solved && !pz.hint ? ' ok' : '') + '"><div class="hl' + (pz.hint ? '' : ' empty') + '" id="pzh">' + (pz.hint ? '<b>學長</b>' + esc(pz.hint) : '') + '</div>' +
+    '<div class="acts"><button class="btn ghosty" data-act="close">先離開</button>' + extra + '</div></div></div>';
+  $('puz').firstChild.scrollTop = pz.solved ? 9999 : keep;
 }
 function onPzClick(ev) {
   const b = ev.target.closest('button'); if (!b || !pz || b.disabled) return;

@@ -158,6 +158,8 @@ kbd,.k{font-family:var(--mono);font-size:.82em;padding:0 .4em;border:1px solid v
 #dial button{width:2.1em;height:2.1em;border-radius:6px;border:1px solid var(--line);background:rgba(255,255,255,.06);pointer-events:auto}
 #dial small{color:var(--dim);font-size:var(--f-xs)}
 #puz{z-index:21}
+.pzf{position:sticky;bottom:calc(var(--g)*-2);margin:0 calc(var(--g)*-2.4) calc(var(--g)*-2);padding:.1em calc(var(--g)*2.4) calc(var(--g)*1.4);background:var(--panel);border-top:1px solid var(--line)}.pzf .acts{margin-top:.7em}.pzf.ok .hl{display:none}
+.pz .qsvg svg.fig{max-width:calc(var(--u)*170px)}
 .pz svg.fig{max-width:calc(var(--u)*230px)}
 .pz .pi{margin:.2em 0 .8em;font:400 var(--f-m)/1.6 var(--hand);color:var(--dim)}
 .pz .pp{font:700 var(--f-xs) var(--mono);letter-spacing:.12em;color:var(--dim);margin:.6em 0 .3em}
@@ -192,7 +194,7 @@ kbd,.k{font-family:var(--mono);font-size:.82em;padding:0 .4em;border:1px solid v
 .sr button:disabled{opacity:.3}
 .beq{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.5em;margin:.8em 0;font:600 var(--f-l) var(--mono)}.beq i{font-style:normal;color:var(--dim)}
 .bt{display:grid;justify-items:center;gap:.15em}.bt b{color:var(--ember)}.bt button{width:2em;height:1.6em;font-size:var(--f-s);border-radius:6px;border:1px solid var(--line);background:rgba(255,255,255,.06)}.bt button:disabled{opacity:.3}
-.bal{min-width:0;margin:0 0 .6em}.bal .y{color:#6bd48a}.bal .n{color:var(--ember)}.qsvg .fig{max-width:calc(var(--u)*165px)}
+.bal{min-width:0;margin:0 0 .6em}.bal .y{color:#6bd48a}.bal .n{color:var(--ember)}
 #codex{z-index:22}
 #fade{position:absolute;inset:0;background:#07050c;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30}
 #rot{display:none}
