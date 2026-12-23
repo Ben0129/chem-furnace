@@ -23,9 +23,10 @@
 - `index.html`：版面與樣式
 - `data/core.js`：共用登錄表與房間工具
 - `data/central.js`、`data/atom.js`、`data/period.js`、`data/bond.js`：各區域的物質、迷思、謎題、房間與守關者
+- `data/behave.js`：怪物的 12 種動作模組，依物質性質分類
 - `js/engine.js`：遊戲引擎
 
-新增區域只要寫一個 `data/*.js`，在 `index.html` 引擎之前載入即可。
+新增區域只要寫一個 `data/*.js`，在 `index.html` 的 `data/behave.js` 之前載入，並把新物質的 key 加進 `data/behave.js` 其中一類。
 
 ## 操作
 

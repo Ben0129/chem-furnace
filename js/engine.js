@@ -69,10 +69,12 @@ const cam = { x: 0 };
 const p = { x: 0, y: 0, w: 20, h: 28, vx: 0, vy: 0, face: 1, onGround: false, coyote: 0, jumpBuf: 0, cd: 0, inv: 0, stun: 0, zip: null, safe: { x: 0, y: 0 }, safeT: 0, intBuf: 0, hurtMsg: 0 };
 
 function mkEnemy(d, idx) {
-  const w = 34, h = 44, hov = !!d.hover;
-  const e = { sub: d.sub, hide: d.hide || [], idx, w, h, hp: SUBST[d.sub].hp || 3, maxhp: SUBST[d.sub].hp || 3, dir: Math.random() < .5 ? -1 : 1, speed: hov ? 38 : 42,
-    patrol: [d.c0 * T, d.c1 * T], hover: hov, t: Math.random() * 6, hurt: 0, dead: false, lastWrong: -9, die: 0 };
-  e.y = FLOOR - h - (hov ? 14 : 0); e.y0 = e.y;
+  const w = 34, h = 44, s = SUBST[d.sub], act = s.act || 'soft';
+  const fly = act === 'drift' || act === 'inert' || ACT_FLY.includes(d.sub);
+  const e = { sub: d.sub, hide: d.hide || [], idx, w, h, hp: s.hp || 3, maxhp: s.hp || 3, dir: Math.random() < .5 ? -1 : 1,
+    act, fly, lv: ACT_LV[d.sub] || 1, st: 'move', tm: 0.6 + Math.random(), vy: 0, sq: 0, sep: 0, ghost: false, guard: false, crack: 0,
+    patrol: [d.c0 * T, d.c1 * T], t: Math.random() * 6, hurt: 0, dead: false, lastWrong: -9, die: 0 };
+  e.y0 = FLOOR - h - (fly ? 12 : 0); e.y = e.y0;
   e.x = ((d.c0 + d.c1) / 2) * T - w / 2;
   return e;
 }
@@ -251,6 +253,7 @@ function describe(it) {
   else { sid = it.ref.sub; hide = it.ref.hide; claim = it.ref.claim !== undefined ? it.ref.claim : SUBST[sid].claim; key = 's:' + sid + (hide.length ? ':' + hide.join('') : ''); }
   const s = SUBST[sid], noName = hide.includes('name');
   const rows = FIELDSETS[s.fs || 'bond'].map(([f, label]) => hide.includes(f) ? [label, '？？？（觀察失敗，請從其他資料推斷）', true] : [label, s[f], false]);
+  if (it.k === 'enemy') { const a = ACTS[it.ref.act]; rows.push(['動作', a.name + '。' + a.tip, false]); }
   const hints = noName && s.hn ? s.hn : s.h;
   return { title: noName ? (s.unk || '未知物質') : s.name, sub: noName ? '?' : s.f, rows, claim,
     tag: it.k === 'boss' ? it.ref.def.name + '　第 ' + (it.ref.phase + 1) + ' 階段' : '失控的試劑瓶', key, type: s.type, hints };
@@ -370,12 +373,15 @@ function defeatEnemy(e) {
   if (room.clearMsg && enemies.every(x => x.dead)) setTimeout(() => say(room.clearMsg, 9000), myth ? 2500 : 1500);
 }
 
+const b0 = e => p.x < e.x ? e.x : e.x + e.w;
 function hitEnemy(e, t) {
   if (e.dead) return;
   if (BT[t].noEnemy) { sparks(e.x + e.w / 2, e.y + e.h / 2, BT[t].c, 4, 80); floatText(e.x + e.w / 2, e.y - 28, BT[t].name + '無效', BT[t].c); return; }
   const s = SUBST[e.sub], it = { ref: e, cx: e.x + e.w / 2, cy: e.y + e.h / 2, k: 'enemy' };
   if (s.type === t) {
-    e.hp--; e.hurt = 0.2; sfx.good(); sparks(it.cx, it.cy, BT[t].c, 10);
+    if (e.guard) { floatText(it.cx, e.y - 28, '太硬了，等外殼張開', ACTS.hard.c); sparks(b0(e), it.cy, '#ffffff', 6, 120); beep(1200, .06, 'triangle', .04); return; }
+    e.hp -= e.crack ? 2 : 1; e.hurt = 0.2; sfx.good(); sparks(it.cx, it.cy, BT[t].c, 10);
+    if (e.crack) floatText(it.cx, e.y - 28, '脆裂！', ACTS.brittle.c);
     e.x += (e.x > p.x ? 1 : -1) * 6;
     if (e.hp <= 0) defeatEnemy(e);
   } else wrongHit(it, t);
@@ -387,7 +393,7 @@ function updateProj(dt) {
     if (b.dead) continue;
     b.x += b.vx * dt; b.life -= dt; if (b.life <= 0) { b.dead = true; continue; }
     if (tile(Math.floor(b.x / T), Math.floor(b.y / T)) === 1) { b.dead = true; sparks(b.x, b.y, BT[b.type].c, 5, 80); continue; }
-    for (const e of enemies) if (!e.dead && b.x > e.x && b.x < e.x + e.w && b.y > e.y && b.y < e.y + e.h) { hitEnemy(e, b.type); b.dead = true; break; }
+    for (const e of enemies) if (!e.dead && !e.ghost && b.x > e.x && b.x < e.x + e.w && b.y > e.y && b.y < e.y + e.h) { hitEnemy(e, b.type); b.dead = true; break; }
     if (b.dead) continue;
     if (boss && !boss.dead && b.x > boss.x && b.x < boss.x + boss.w && b.y > boss.y && b.y < boss.y + boss.h) { hitBoss(b.type); b.dead = true; continue; }
     for (const o of objs) {
@@ -487,7 +493,7 @@ function updateBoss(dt) {
 function updateEproj(dt) {
   for (const b of eproj) {
     b.x += b.vx * dt; b.life -= dt;
-    if (b.life <= 0 || tile(Math.floor(b.x / T), Math.floor(b.y / T)) === 1) { b.life = 0; sparks(b.x, b.y, '#c9a0ff', 6, 90); continue; }
+    if (b.life <= 0 || tile(Math.floor(b.x / T), Math.floor(b.y / T)) === 1) { b.life = 0; sparks(b.x, b.y, b.kind === 'e' ? '#ffd23f' : '#c9a0ff', 6, 90); continue; }
     if (!p.zip && p.inv <= 0 && Math.hypot(b.x - (p.x + p.w / 2), b.y - (p.y + p.h / 2)) < b.r + 11) { b.life = 0; knockPlayer(b.x); if (boss && !S.seen.bossHit) { S.seen.bossHit = true; say('被「迷思彈」擊中只會被彈開，不會扣任何東西。低的彈要跳過，高的彈從下面走。', 6000); } }
   }
   eproj = eproj.filter(b => b.life > 0);
@@ -761,11 +767,14 @@ function openCodex() {
     lock('？？？', '到祭壇取得模組後解鎖。');
   const cardSub = id => {
     const s = SUBST[id];
-    return S.codex[id] ? '<div class="cc"><div class="t">' + esc(s.name) + ' <code>' + esc(s.f) + '</code></div><p>' + esc(s.ev) + '</p></div>' : lock('？？？', '擊破這種試劑瓶後解鎖。');
+    return S.codex[id] ? '<div class="cc"><div class="t">' + esc(s.name) + ' <code>' + esc(s.f) + '</code></div><p>' + esc(s.ev) + '</p>' + (s.act ? '<p><span class="chip" style="--c:' + ACTS[s.act].c + '">' + esc(ACTS[s.act].name) + '</span></p>' : '') + '</div>' : lock('？？？', '擊破這種試劑瓶後解鎖。');
   };
   const cardMyth = id => { const m = MYTHS[id]; return S.myth[id] ?
     '<div class="cc"><div class="w">' + esc(m.wrong) + '</div><p>' + esc(m.right) + '</p></div>' : lock('未破解的迷思', '擊破說出這句話的瓶子後解鎖。'); };
   const cardAdv = id => S.adv[id] ? '<div class="cc"><div class="t">' + esc(ADV[id].title) + '</div><p>' + esc(ADV[id].text) + '</p></div>' : lock('？？？', '解開工作台的謎題後解鎖。');
+  const seenAct = id => ACTS[id].subs.some(k => S.codex[k]), ids = Object.keys(ACTS);
+  const actSec = '<details class="rg"><summary style="--c:#f0eadc"><b>動作圖鑑</b><span>瓶子為什麼這樣動</span><em>' + ids.filter(seenAct).length + ' / ' + ids.length + '</em></summary><div class="grid">' +
+    ids.map(id => { const a = ACTS[id]; return seenAct(id) ? '<div class="cc"><div class="t"><span class="chip" style="--c:' + a.c + '">' + esc(a.name) + '</span></div><p>' + esc(a.why) + '</p><p>' + esc(a.tip) + '</p><p style="color:var(--dim)">' + a.subs.filter(k => S.codex[k]).map(k => esc(SUBST[k].name)).filter((f, i, l) => l.indexOf(f) === i).join('、') + '</p></div>' : lock('？？？', '擊破會做這種動作的試劑瓶後解鎖。'); }).join('') + '</div></details>';
   const secs = REGIONS.slice().sort((a, b) => a.no.localeCompare(b.no)).map(R => {
     const got = R.subs.filter(id => S.codex[id]).length + R.myths.filter(id => S.myth[id]).length + R.advs.filter(id => S.adv[id]).length + R.mods.filter(m => S.modules[m]).length;
     const tot = R.subs.length + R.myths.length + R.advs.length + R.mods.length;
@@ -776,7 +785,7 @@ function openCodex() {
       (R.advs.length ? '<h3>筆記　' + R.advs.filter(a => S.adv[a]).length + ' / ' + R.advs.length + '</h3><div class="grid">' + R.advs.map(cardAdv).join('') + '</div>' : '') +
       '</details>';
   }).join('');
-  el.innerHTML = '<div class="sheet cx"><div class="eyebrow">圖鑑　' + codexCount() + ' / ' + codexTotal() + '</div><h2>化學筆記</h2>' + secs +
+  el.innerHTML = '<div class="sheet cx"><div class="eyebrow">圖鑑　' + codexCount() + ' / ' + codexTotal() + '</div><h2>化學筆記</h2>' + actSec + secs +
     '<div class="acts"><button class="btn" id="cxClose">關閉　<kbd>C</kbd></button></div></div>';
   el.hidden = false; $('cxClose').onclick = closeCodex;
 }
@@ -824,17 +833,69 @@ function updatePlayer(dt) {
   for (const o of objs) if (o.t === 'altar' && !S.modules[o.mod] && S.scene === 'play' && ov(p, o)) { openCard(o.mod); return; }
   for (const o of objs) if (o.t === 'crest' && !S.flags[o.flag] && ov(p, o)) collectCrest(o);
 }
+/* 動作模組：每個函式只負責移動，邊界與碰撞由 updateEnemy 處理。資料在 data/behave.js */
+function walk(e, v, dt) { e.x += e.dir * v * dt; }
+function hop(e, v, dt) { e.vy += 1500 * dt; e.y += e.vy * dt; walk(e, v, dt); if (e.y >= e.y0) { e.y = e.y0; e.vy = 0; return true; } return false; }
+const ACT = {
+  brittle(e, dt, dx, near) {
+    if (e.st === 'move') { walk(e, 34, dt); if (e.tm <= 0 && near && Math.abs(dx) < 230) { e.st = 'wind'; e.tm = 0.55; e.dir = Math.sign(dx) || 1; } }
+    else if (e.st === 'wind') { if (e.tm <= 0) { e.st = 'dash'; e.tm = 0.7; } }
+    else if (e.st === 'dash') { walk(e, 270, dt); if (e.tm <= 0 || e.edge) { e.st = 'crack'; e.tm = 1.5; sparks(e.x + e.w / 2, e.y + e.h - 6, '#dfeeff', 8, 120); } }
+    else if (e.tm <= 0) { e.st = 'move'; e.tm = 1.2; }
+    e.crack = e.st === 'crack' ? 1 : 0;
+  },
+  hard(e, dt) {
+    if (e.tm <= 0) { e.guard = !e.guard; e.tm = e.guard ? 1.3 : 2; }
+    if (!e.guard) walk(e, 26, dt);
+  },
+  slide(e, dt) {
+    if (e.tm <= 0) { if (e.st === 'slide') { e.st = 'move'; e.tm = 0.8; } else { e.st = 'slide'; e.tm = 0.6; if (Math.random() < .5) e.dir *= -1; } }
+    if (e.st === 'slide') walk(e, 190, dt);
+  },
+  soft(e, dt) { walk(e, 14 + 28 * e.hp / e.maxhp, dt); e.sq = (1 - e.hp / e.maxhp) * 0.35 + Math.sin(e.t * 4) * 0.04; },
+  sublime(e, dt) {
+    if (e.tm <= 0) { e.ghost = !e.ghost; e.tm = e.ghost ? 1.3 : 2.4; sparks(e.x + e.w / 2, e.y + 20, SUBST[e.sub].color, 10, 90); }
+    walk(e, e.ghost ? 95 : 30, dt);
+    e.y = approach(e.y, e.ghost ? e.y0 - 26 : e.y0, 90 * dt);
+  },
+  drift(e, dt) { walk(e, 40 + 18 * Math.sin(e.t * 1.3), dt); e.y = e.y0 - 22 + Math.sin(e.t * 1.7) * 24; },
+  flow(e, dt) {
+    if (e.st === 'hop') { e.sq = -0.15; if (hop(e, 115, dt)) { e.st = 'move'; e.tm = 0.9; } }
+    else { e.sq = 0.28 * clamp(1 - e.tm / 0.9, 0, 1); if (e.tm <= 0) { e.st = 'hop'; e.vy = -330; } }
+  },
+  conduct(e, dt, dx, near) {
+    if (e.st === 'wind') { if (e.tm <= 0) { e.st = 'move'; e.tm = 2.6; const d = Math.sign(dx) || 1; eproj.push({ kind: 'e', x: e.x + e.w / 2 + d * 22, y: FLOOR - 9, vx: d * 170, r: 6, life: 1.5 }); } }
+    else { walk(e, 46, dt); if (e.tm <= 0 && near && Math.abs(dx) < 300) { e.st = 'wind'; e.tm = 0.6; } }
+  },
+  react(e, dt, dx, near) {
+    if (e.st === 'hop') { if (Math.random() < .3 * e.lv) sparks(e.x + e.w / 2, e.y + e.h, '#ffb070', 1, 70); if (hop(e, 70 + 45 * e.lv, dt)) { e.st = 'move'; e.tm = 1.9 - 0.45 * e.lv; } }
+    else if (e.tm <= 0) { e.st = 'hop'; e.vy = -(210 + 55 * e.lv); if (near && Math.abs(dx) < 260) e.dir = Math.sign(dx) || 1; }
+  },
+  grab(e, dt, dx, near) {
+    e.chase = near && Math.abs(dx) < 280;
+    if (e.chase && Math.abs(dx) > 6) e.dir = Math.sign(dx);
+    walk(e, e.chase ? 25 + 32 * e.lv : 30, dt);
+    if (e.fly) e.y = e.y0 + Math.sin(e.t * 2.4) * 8;
+  },
+  inert(e, dt) { walk(e, 18, dt); e.y = e.y0 - 6 + Math.sin(e.t * 1.1) * 10; },
+  separate(e, dt) { e.sep = Math.pow(Math.sin(e.t * 0.9), 2); walk(e, 34 * (1 - 0.7 * e.sep), dt); }
+};
 function updateEnemy(e, dt) {
   e.hurt = Math.max(0, e.hurt - dt);
   if (e.dead) { e.die -= dt; return; }
-  e.t += dt;
-  e.x += e.dir * e.speed * dt;
-  if (e.x < e.patrol[0]) { e.x = e.patrol[0]; e.dir = 1; }
-  if (e.x + e.w > e.patrol[1]) { e.x = e.patrol[1] - e.w; e.dir = -1; }
-  if (e.hover) e.y = e.y0 + Math.sin(e.t * 2.2) * 12;
-  if (!p.zip && p.inv <= 0 && ov({ x: p.x + 3, y: p.y + 3, w: p.w - 6, h: p.h - 6 }, { x: e.x + 4, y: e.y + 4, w: e.w - 8, h: e.h - 4 })) {
+  e.t += dt; e.tm -= dt;
+  const dx = p.x + p.w / 2 - (e.x + e.w / 2);
+  /* 玩家走進它的活動範圍附近才會主動出招，剛進房間或站在工作台前不會被騷擾 */
+  const near = p.y + p.h > FLOOR - 110 && p.x + p.w > e.patrol[0] - 90 && p.x < e.patrol[1] + 90;
+  ACT[e.act](e, dt, dx, near);
+  e.edge = false;
+  if (e.x < e.patrol[0]) { e.x = e.patrol[0]; e.dir = 1; e.edge = true; }
+  if (e.x + e.w > e.patrol[1]) { e.x = e.patrol[1] - e.w; e.dir = -1; e.edge = true; }
+  if (!e.ghost && !p.zip && p.inv <= 0 && ov({ x: p.x + 3, y: p.y + 3, w: p.w - 6, h: p.h - 6 }, { x: e.x + 4, y: e.y + 4, w: e.w - 8, h: e.h - 4 })) {
+    if (e.act === 'inert') { if (time - (e.lastTouch || -9) > 1.5) { e.lastTouch = time; floatText(e.x + e.w / 2, e.y - 28, '不反應', ACTS.inert.c); } return; }
     knockPlayer(e.x + e.w / 2);
-    if (!S.seen.touch) { S.seen.touch = true; say('碰到試劑瓶只會被彈開。先按 E 觀察它，再決定用哪種模組。', 6000); }
+    if (e.act === 'grab') floatText(p.x + p.w / 2, p.y - 14, '想搶你的電子！', ACTS.grab.c);
+    if (!S.seen.touch) { S.seen.touch = true; say('碰到試劑瓶只會被彈開。先按 E 觀察它，動作也是線索：它為什麼這樣動，和它的性質有關。', 7000); }
   }
 }
 function updateWorld(dt) {
@@ -1057,17 +1118,40 @@ function drawJar(x, y, w, h, color, label, opts = {}) {
   ctx.fillStyle = '#16111f'; ctx.beginPath(); ctx.arc(-w * 0.2 + lx, -h * 0.42, 2.6, 0, 7); ctx.arc(w * 0.2 + lx, -h * 0.42, 2.6, 0, 7); ctx.fill();
   if (flash) { ctx.fillStyle = 'rgba(255,255,255,.75)'; rr(-w / 2, -h + 8, w, h - 8, 9); ctx.fill(); }
   ctx.restore();
-  if (label) {
-    ctx.font = MONO; ctx.textAlign = 'center'; const tw = ctx.measureText(label).width + 12;
-    ctx.fillStyle = 'rgba(16,12,28,.82)'; rr(x + w / 2 - tw / 2, y - 22, tw, 18, 9); ctx.fill();
-    ctx.fillStyle = '#f0eadc'; ctx.fillText(label, x + w / 2, y - 9);
-  }
+  if (label) jarLabel(label, x + w / 2, y);
+}
+function jarLabel(label, cx, y) {
+  ctx.font = MONO; ctx.textAlign = 'center'; const tw = ctx.measureText(label).width + 12;
+  ctx.fillStyle = 'rgba(16,12,28,.82)'; rr(cx - tw / 2, y - 22, tw, 18, 9); ctx.fill();
+  ctx.fillStyle = '#f0eadc'; ctx.fillText(label, cx, y - 9);
 }
 function drawEnemy(e) {
   if (e.dead) { if (e.die > 0) { ctx.globalAlpha = e.die / 0.5; drawJar(e.x, e.y - (0.5 - e.die) * 30, e.w, e.h, SUBST[e.sub].color, '', { flash: true }); ctx.globalAlpha = 1; } return; }
   const s = SUBST[e.sub];
-  const bob = e.hover ? 0 : Math.abs(Math.sin(e.t * 5)) * -2;
-  drawJar(e.x, e.y + bob, e.w, e.h, s.color, e.hide.includes('name') ? '?' : s.f, { flash: e.hurt > 0 });
+  const label = e.hide.includes('name') ? '?' : s.f, flash = e.hurt > 0, cx = e.x + e.w / 2, by = e.y + e.h, A = e.act;
+  let x = e.x, y = e.y;
+  if (e.st === 'wind') x += Math.sin(time * 60) * 2;
+  if (!e.fly && e.st === 'move' && (A === 'brittle' || A === 'conduct' || A === 'grab')) y -= Math.abs(Math.sin(e.t * 5)) * 2;
+  if (A === 'separate') {
+    const d = e.sep * 15;
+    if (e.sep > 0.04) { ctx.globalAlpha = 0.85; drawJar(x + d, y, e.w, e.h, ACT_SPLIT[e.sub] || '#fff', '', { flash }); ctx.globalAlpha = 1; }
+    drawJar(x - d, y, e.w, e.h, s.color, '', { flash }); jarLabel(label, cx, y);
+  } else if (e.sq) {
+    const k = clamp(e.sq, -0.3, 0.5);
+    ctx.save(); ctx.translate(cx, by); ctx.scale(1 + k * 0.6, 1 - k); ctx.translate(-cx, -by); drawJar(x, y, e.w, e.h, s.color, '', { flash }); ctx.restore(); jarLabel(label, cx, by - e.h * (1 - k));
+  } else {
+    ctx.globalAlpha = e.ghost ? 0.3 : 1; drawJar(x, y, e.w, e.h, s.color, label, { flash }); ctx.globalAlpha = 1;
+  }
+  ctx.save(); ctx.lineWidth = 2; ctx.strokeStyle = ACTS[A].c;
+  if (e.ghost) { ctx.fillStyle = s.color; for (let i = 0; i < 6; i++) { const a = e.t * 1.6 + i * 1.05; ctx.globalAlpha = 0.28; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * 20, y + 24 + Math.sin(a * 1.3) * 16, 9, 0, 7); ctx.fill(); } }
+  else if (A === 'drift') { ctx.fillStyle = s.color; for (let i = 0; i < 4; i++) { const a = e.t * 0.8 + i * 1.57; ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * 27, y + 24 + Math.sin(a) * 20, 3, 0, 7); ctx.fill(); } }
+  else if (e.crack) { ctx.strokeStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(x + 8, y + 12); ctx.lineTo(x + 16, y + 22); ctx.lineTo(x + 11, y + 30); ctx.lineTo(x + 20, y + 42); ctx.moveTo(x + 16, y + 22); ctx.lineTo(x + 27, y + 26); ctx.stroke(); }
+  else if (e.guard) { ctx.fillStyle = ACTS.hard.c + '33'; ctx.beginPath(); for (let i = 0; i < 6; i++) ctx.lineTo(cx + Math.cos(i * 1.0472) * 31, y + 24 + Math.sin(i * 1.0472) * 31); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  else if (A === 'slide' && e.st === 'slide') { ctx.globalAlpha = 0.6; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(cx - e.dir * 20, y + 14 + i * 12); ctx.lineTo(cx - e.dir * (34 + i * 6), y + 14 + i * 12); ctx.stroke(); } }
+  else if (A === 'conduct' && e.st === 'wind') { ctx.beginPath(); for (let i = 0; i < 9; i++) ctx.lineTo(x - 4 + i * 5.2, by - 6 + (i % 2 ? -7 : 2)); ctx.stroke(); }
+  else if (A === 'grab' && e.chase) { ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.arc(cx, y + 24, 29, time * 3, time * 3 + 5.4); ctx.stroke(); }
+  else if (A === 'inert') { ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc(cx, y + 24, 30, 0, 7); ctx.stroke(); }
+  ctx.restore();
   if (e.hp < e.maxhp) { ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(e.x, e.y + e.h + 4, e.w, 4); ctx.fillStyle = '#ff7a3c'; ctx.fillRect(e.x, e.y + e.h + 4, e.w * e.hp / e.maxhp, 4); }
 }
 function drawBoss() {
@@ -1133,6 +1217,13 @@ function drawProj() {
   }
   for (const b of eproj) {
     ctx.save(); ctx.translate(b.x, b.y);
+    if (b.kind === 'e') {
+      ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 2; ctx.beginPath();
+      for (let i = 0; i <= 6; i++) ctx.lineTo(-Math.sign(b.vx) * i * 5, i ? Math.sin(time * 40 + i * 2.2) * 4 : 0);
+      ctx.stroke(); ctx.fillStyle = '#fff3c0'; ctx.beginPath(); ctx.arc(0, 0, b.r, 0, 7); ctx.fill();
+      ctx.fillStyle = '#10101a'; ctx.font = '700 10px "IBM Plex Mono",monospace'; ctx.textAlign = 'center'; ctx.fillText('−', 0, 3.5);
+      ctx.restore(); continue;
+    }
     ctx.fillStyle = '#2b2142'; ctx.strokeStyle = '#c9a0ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, b.r, 0, 7); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#c9a0ff'; ctx.font = '700 14px "Noto Sans TC",sans-serif'; ctx.textAlign = 'center'; ctx.fillText('?', 0, 5);
     ctx.restore();
