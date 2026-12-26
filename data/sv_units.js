@@ -165,3 +165,9 @@ SV_STAGES.king = {
   theme: { floor: ['#262033', '#2b243a', '#211b2d', '#302841'], grout: '#130e1c', glow: '#ffc02e' },
   boss: 'kingB'
 };
+/* 無盡模式：七個單元輪流出現，約 10 秒換一個，愈打愈快，沒有終點 */
+SV_STAGES.endless = {
+  id: 'endless', no: '∞', name: '無盡模式', color: '#ff6f91', endless: true, mix: SV_STAGES.king.mix, mods: ['ele', 'cmp', 'mix'], groups: [],
+  theme: { floor: ['#2b1a2b', '#311e31', '#251625', '#372238'], grout: '#160c16', glow: '#ff4f7b' },
+  boss: 'kingB'
+};

@@ -1,7 +1,7 @@
 /* 化學倖存者：俯視角的倖存者引擎。題材來自 data/*.js，關卡設定在 data/sv_*.js。 */
 (() => {
 'use strict';
-const ORDER = ['atom', 'period', 'bond', 'calc', 'heat', 'sol', 'green', 'king'];
+const ORDER = ['atom', 'period', 'bond', 'calc', 'heat', 'sol', 'green', 'king', 'endless'];
 let ST = SV_STAGES.bond;
 /* 每個模組屬於哪個單元、和誰一組（作答時只列同一組）、武器設定 */
 const UNIT = {}, GROUP = {}, WEAPON = {}, QS = {};
@@ -74,21 +74,52 @@ function makeOrder(st) {
 function makeMix(st) {
   return st.mix.map(id => { const u = SV_STAGES[id], mods = u.mods, subs = shuffle(mods).slice(0, 3).map(m => heavy(poolOf(m))[0]); return { mods, subs }; });
 }
+/* ============ 無盡模式：每一輪七個單元各一波，最後迷思之王出場一次 ============ */
+const haste = () => ST.endless ? 1.1 + Math.min(.5, Math.max(0, G.wave) * .016) : 1;
+/* 這場判斷錯過的優先，常出現的往後排 */
+const seek = list => { const w = {}; list.forEach(k => { w[k] = weigh(k) + (G.miss[k] || 0) * .5 - (G.times[k] || 0) * .35; }); const k = list.slice().sort((a, b) => w[b] - w[a])[0]; G.times[k] = (G.times[k] || 0) + 1; return k; };
+function nextEndless() {
+  if (!G.queue.length) {
+    if (G.wave >= 0 && !G.kinged) { G.kinged = true; startBoss(); return; }
+    G.kinged = false; G.queue = shuffle(ST.mix); if (G.queue[0] === G.lastU) G.queue.push(G.queue.shift());
+  }
+  const u = SV_STAGES[G.lastU = G.queue.shift()], subs = shuffle(u.mods).slice(0, 3).map(m => seek(poolOf(m)));
+  G.mix.push({ mods: u.mods, subs }); G.order.push(subs[0]); G.think = u.think || 1;
+  G.next = G.t + Math.max(8, 11.5 - G.lap * .8) * Math.sqrt(G.think); startWave(G.wave + 1);
+}
+/* 從所有守關者的迷思裡挑一個，先挑這場錯過的，用完才重複 */
+function endlessBoss() {
+  const all = [].concat(...ST.mix.concat('king').map(id => bossDef(SV_STAGES[id]).phases)); let c = all.filter(p => !G.kings.includes(p.mythId)); if (!c.length) { G.kings = []; c = all; }
+  const bad = c.filter(p => G.miss[p.sub] || G.qmiss[p.mythId] || Object.keys(G.miss).some(k => SUBST[k].mythId === p.mythId)), p = pick(bad.length ? bad : c), u = UNIT[SUBST[p.sub].type];
+  G.kings.push(p.mythId); G.think = u.think || 1; return Object.assign({}, bossDef(ST), { phases: [Object.assign({}, p, { mods: p.mods || u.mods })] });
+}
+function lapDone(id) {
+  boss = null; foes = []; tgt = focus = null; J = null; G.lap++; if (G.downs > G.eased) G.eased++; G.next = G.t + .3; G.grace = 9; G.active = []; hudBoss(); $('side').hidden = true; sideT = 0; hudTarget(); bank(); persist();
+  openDlg('dlg', { k: 'level', q: { t: 'myth', id, head: '迷思之王退場了' }, bad: [], tip: '', ord: shuffle([0, 1, 2]) }); dlgLock = performance.now() + 600;
+}
+const mmss = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+const bank = () => { const r = rec(); r.best = Math.max(r.best, G.kills); if (ST.endless) { r.t = Math.max(r.t || 0, Math.floor(G.t)); r.run = Math.max(r.run || 0, G.runMax); } return r; };
+/* 無盡模式的地板跟著單元換 */
+const look = () => ST.endless && scene !== 'title' ? UNIT[G.mods[0]] : ST;
+const paint = () => { floorPat = null; document.documentElement.style.setProperty('--ember', look().color); };
+
 function newGame() {
-  const mix = ST.mix ? makeMix(ST) : null; WAVES = mix ? mix.length : 8;
-  G = { pace: SV_PACE[save.pace], t: 0, wave: -1, hp: 5, max: 5, xp: 0, need: 6, lv: 1, kills: 0, mods: mix ? mix[0].mods : ST.mods, mix, sel: null, mod: {}, evo: {}, pas: {}, miss: {}, qmiss: {}, met: {}, rts: [], quick: 0, downs: 0,
-    order: mix ? mix.map(w => w.subs[0]) : makeOrder(ST), active: [], spawnT: 0, grace: 2.5, cd: 0, asked: {}, tut: !mix && !rec().runs, pulse: 0, pud: 0, over: false, think: ST.think || 1, all: 1, allEvo: false };
-  G.sel = G.mods[0]; Object.keys(WEAPON).forEach(m => { G.mod[m] = 1; }); Object.keys(SV_PASSIVE).forEach(k => { G.pas[k] = 0; });
+  const mix = ST.endless ? [] : ST.mix ? makeMix(ST) : null; WAVES = mix ? mix.length : 8;
+  G = { pace: SV_PACE[save.pace], t: 0, wave: -1, hp: 5, max: 5, xp: 0, need: 6, lv: 1, kills: 0, mods: mix && mix[0] ? mix[0].mods : ST.mods, mix, sel: null, mod: {}, evo: {}, pas: {}, miss: {}, qmiss: {}, met: {}, rts: [], quick: 0, downs: 0,
+    order: mix ? mix.map(w => w.subs[0]) : makeOrder(ST), active: [], spawnT: 0, grace: 2.5, cd: 0, asked: {}, tut: !mix && !rec().runs, pulse: 0, pud: 0, over: false, think: ST.think || 1, all: ST.endless ? 2 : 1, allEvo: false,
+    queue: [], times: {}, kings: [], next: 0, lap: 0, eased: 0, run: 0, runMax: 0 };
+  if (ST.endless) G.need = 14;
+  G.sel = G.mods[0]; Object.keys(WEAPON).forEach(m => { G.mod[m] = G.all; }); Object.keys(SV_PASSIVE).forEach(k => { G.pas[k] = 0; });
   P = { x: 0, y: 0, vx: 0, vy: 0, face: 1, aim: 0, inv: 0, step: 0, gx: -40, gy: -30, recoil: 0, px: 0, py: 0, cold: 0 };
   foes = []; shots = []; eshots = []; gems = []; fx = []; puds = []; boss = null; tgt = focus = null; J = null; shake = 0;
 }
 
 /* ============ 敵人 ============ */
 /* 難度進度，第一波 0，最後一波 9 */
-const prog = () => Math.max(0, G.wave) * 9 / (WAVES - 1);
+const prog = () => ST.endless ? Math.min(9, 2.5 + Math.max(0, G.wave) * .4) : Math.max(0, G.wave) * 9 / (WAVES - 1);
 function spawnAt(sub, x, y, o = {}) {
-  const s = SUBST[sub], w = prog(), hp = 17 * (1 + w * (ST.mods.length > 3 ? .13 : .17));
-  foes.push(Object.assign({ sub, type: s.type, act: s.act || 'soft', x, y, vx: 0, vy: 0, r: 19, hp, max: hp, v: (rnd(42, 54) + w * 1.3) * (ST.v || 1), sz: 1, off: 0, last: -9, dir0: rnd(0, 6.283), t: Math.random() * 6, tm: rnd(.6, 2.4), st: 'move', hurt: 0, slow: 0, hold: 0, dir: 1, ph: Math.random() * 6.3 }, o));
+  const s = SUBST[sub], w = prog(), hp = 17 * (1 + w * (ST.mods.length > 3 ? .13 : .17)) * (ST.endless ? 1 + clamp(G.wave - 14, 0, 40) * .03 : 1);
+  foes.push(Object.assign({ sub, type: s.type, act: s.act || 'soft', x, y, vx: 0, vy: 0, r: 19, hp, max: hp, v: (rnd(42, 54) + w * 1.3) * ((ST.endless ? UNIT[s.type].v : ST.v) || 1), sz: 1, off: 0, last: -9, dir0: rnd(0, 6.283), t: Math.random() * 6, tm: rnd(.6, 2.4), st: 'move', hurt: 0, slow: 0, hold: 0, dir: 1, ph: Math.random() * 6.3 }, o));
 }
 const ring = a => { const d = Math.hypot(V.w, V.h) / 2 + 40; const c = Math.cos(a), s = Math.sin(a), k = Math.min(1, Math.min((V.w / 2 + 50) / Math.max(.001, Math.abs(c) * d), (V.h / 2 + 60) / Math.max(.001, Math.abs(s) * d))); return [P.x + c * d * k, P.y + s * d * k]; };
 function cluster(sub, n) { const a = rnd(0, 6.283), [x, y] = ring(a); for (let i = 0; i < n; i++) spawnAt(sub, x + rnd(-90, 90) + Math.cos(a) * 60, y + rnd(-90, 90) + Math.sin(a) * 60); }
@@ -96,12 +127,13 @@ function setMods(mods) {
   if (G.mods === mods) return; G.mods = mods;
   /* 換單元：上一個單元的瓶子已經打不到，直接清掉 */
   foes.forEach(e => burstFx(e.x, e.y - 20, '#9aa0b0', 5)); foes = []; shots = []; puds = []; tgt = focus = null;
-  if (!mods.includes(G.sel)) G.sel = mods[0]; J = null; hudMods();
+  if (!mods.includes(G.sel)) G.sel = mods[0]; J = null; hudMods(); hudTarget(); if (ST.endless) paint();
 }
 function startWave(i) {
   G.wave = i; const k = G.order[i];
   if (G.mix) {
-    setMods(G.mix[i].mods); const n = i < 1 ? 2 : G.pace.three > 9 ? 2 : 3; G.active = G.mix[i].subs.slice(0, n); G.active.forEach(x => { G.met[x] = true; });
+    setMods(G.mix[i].mods); const n = i < 1 && !ST.endless ? 2 : G.pace.three > 9 ? 2 : 3; G.active = G.mix[i].subs.slice(0, n); G.active.forEach(x => { G.met[x] = true; });
+    if (ST.endless) { const u = UNIT[SUBST[k].type]; G.grace = .4; sideCard(k, 5); fx.push({ k: 'big', s: u.no + ' ' + u.name, c: u.color, t: 1.5 }); beep(520, .12, 'triangle', .04, 200); if (!i) say('模組會跟著單元換，愈打愈快。想停就按暫停，選「結束這場」。', 7); return; }
     G.grace = 1.8; sideCard(k); say(UNIT[SUBST[k].type].no + ' ' + UNIT[SUBST[k].type].name + '：模組換成' + G.mods.map(m => BT[m].name).join('、') + '。', 5); return;
   }
   const prev = G.order.slice(0, i), other = shuffle(prev).sort((a, b) => (G.miss[b] || 0) - (G.miss[a] || 0));
@@ -112,7 +144,7 @@ function startWave(i) {
 }
 function chooseSub() { const a = G.active; if (a.length === 1) return a[0]; const r = Math.random(); return r < .5 ? a[0] : a.length === 2 || r < .76 ? a[1] : a[2]; }
 /* 護盾用完過幾次，之後的敵人就少一點、慢一點 */
-const ease = () => Math.min(.5, G.downs * .13);
+const ease = () => Math.min(.5, (G.downs - G.eased) * .13);
 function updateSpawn(dt) {
   if (boss) {
     boss.add = (boss.add || 3) - dt;
@@ -120,10 +152,10 @@ function updateSpawn(dt) {
     if (boss.add <= 0 && foes.length < 9) { boss.add = 7; const all = poolOf(boss.type).filter(k => k !== boss.sub), same = all.filter(k => G.met[k]); cluster(pick(same.length ? same : all), 4); }
     return;
   }
-  if (G.grace > 0) { G.grace -= dt; if (G.grace <= 0) cluster(G.order[G.wave], Math.round((8 + prog()) * Math.sqrt(G.pace.cap))); return; }
+  if (G.grace > 0) { G.grace -= dt; if (G.grace <= 0 && ST.endless) G.active.forEach(k => cluster(k, Math.round((3 + prog() * .4) * G.pace.cap))); else if (G.grace <= 0) cluster(G.order[G.wave], Math.round((8 + prog()) * Math.sqrt(G.pace.cap))); return; }
   G.spawnT -= dt;
   if (G.spawnT <= 0) {
-    const w = prog(); G.spawnT = Math.max(.5, 1.2 - w * .065) * G.pace.iv;
+    const w = prog(); G.spawnT = (ST.endless ? Math.max(.34, .85 - w * .055) : Math.max(.5, 1.2 - w * .065)) * G.pace.iv;
     const cap = Math.min(60, 20 + w * 4.4) * G.pace.cap * (1 - ease());
     if (foes.length < cap) { const n = 1 + Math.floor(w / 3); if (Math.random() < (G.active.length > 1 ? .5 : .22)) cluster(chooseSub(), n + 4); else for (let i = 0; i < n; i++) { const [x, y] = ring(rnd(0, 6.283)); spawnAt(chooseSub(), x, y); } }
   }
@@ -132,7 +164,7 @@ function updateSpawn(dt) {
 function moveFoe(e, dt) {
   e.t += dt; e.tm -= dt; e.hurt = Math.max(0, e.hurt - dt); e.slow = Math.max(0, e.slow - dt); e.hold = Math.max(0, e.hold - dt);
   const dx = P.x - e.x, dy = P.y - e.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
-  let v = e.v * G.pace.v * (1 - ease() * .5), mx = ux, my = uy; e.ghost = false; e.guard = false; e.sq = 0;
+  let v = e.v * G.pace.v * haste() * (1 - ease() * .5), mx = ux, my = uy; e.ghost = false; e.guard = false; e.sq = 0;
   switch (e.act) {
     case 'brittle':
       if (e.st === 'move') { if (e.tm <= 0 && d < 185) { e.st = 'wind'; e.tm = .6; } }
@@ -172,6 +204,8 @@ function moveFoe(e, dt) {
     case 'deplete': if (e.tm <= 0 && e.sz > .66 && d < 260 && G.pulse <= 0) { e.tm = rnd(2.5, 4); G.pulse = .8; e.sz -= .12; eshots.push({ k: 's', x: e.x, y: e.y - 14, vx: ux * 95, vy: uy * 95, r: 9, life: 2 }); } v *= .4 + .6 * e.sz; break;
     case 'react': if (e.st === 'hop') { v = 185; e.air = Math.sin(clamp(e.tm / .42, 0, 1) * Math.PI) * 16; if (e.tm <= 0) { e.st = 'move'; e.tm = rnd(.5, .9); e.air = 0; } } else { v = 10; if (e.tm <= 0) { e.st = 'hop'; e.tm = .42; } } break;
   }
+  /* 無盡模式：從畫面外快速進場，不用等 */
+  if (ST.endless && d > 390) v = Math.max(v, 230);
   if (e.hold > 0) v = 0; if (e.slow > 0) v *= .5;
   const m = Math.hypot(mx, my) || 1;
   e.x += (mx / m * v + e.vx) * dt; e.y += (my / m * v + e.vy) * dt; e.vx *= Math.pow(.02, dt); e.vy *= Math.pow(.02, dt);
@@ -196,15 +230,15 @@ function separate() {
 
 /* ============ 頭目 ============ */
 function startBoss() {
-  const def = bossDef(ST); foes.forEach(e => { burstFx(e.x, e.y, '#9aa0b0', 5); }); foes = []; eshots = []; puds = [];
+  const def = ST.endless ? endlessBoss() : bossDef(ST); foes.forEach(e => { burstFx(e.x, e.y, '#9aa0b0', 5); }); foes = []; eshots = []; puds = [];
   const [x, y] = [P.x, P.y - V.h / 2 - 90];
   boss = { boss: true, def, ph: 0, x, y, r: 48, hp: 1, max: 1, t: 0, atk: 3, inv: 1.5, hurt: 0, vx: 0, vy: 0, slow: 0, hold: 0 };
-  bossPhase(0); say(def.name + '出現了：「' + def.taunt + '」看清楚牠現在是什麼物質。', 6); tune([220, 185, 147], 160);
+  bossPhase(0); if (ST.endless) fx.push({ k: 'big', s: def.name, c: '#ffd23f', t: 1.6 }); else say(def.name + '出現了：「' + def.taunt + '」看清楚牠現在是什麼物質。', 6); tune([220, 185, 147], 160);
 }
 /* 直向手機放不下說明、資料卡和頭目，破階段時改成暫停說明 */
 const narrow = () => V.ph > V.pw && V.pw < 600;
 function bossPhase(i) {
-  const n = boss.def.phases.length, ph = boss.def.phases[i], s = SUBST[ph.sub], hp = Math.round(270 * Math.pow(3 / n, .95));
+  const n = boss.def.phases.length, ph = boss.def.phases[i], s = SUBST[ph.sub], hp = ST.endless ? 320 + 70 * Math.min(8, G.lap) : Math.round(270 * Math.pow(3 / n, .95));
   if (ph.mods) setMods(ph.mods);
   Object.assign(boss, { ph: i, sub: ph.sub, type: s.type, hp, max: hp, inv: 1.4, atk: 2.4, add: 4 }); hudBoss(); sideCard(ph.sub, Math.min(V.pw, V.ph) > 520 ? 9999 : 12 * G.think, ph.hide || []);
 }
@@ -213,7 +247,7 @@ function updateBoss(dt) {
   const dx = P.x - b.x, dy = P.y - b.y, d = Math.hypot(dx, dy) || 1;
   const v = d > 420 ? 130 : 38; b.x += dx / d * v * dt; b.y += dy / d * v * dt;
   if (b.atk <= 0) {
-    const lvl = b.ph / (b.def.phases.length - 1) * 2; b.atk = (2.9 - lvl * .3) / G.pace.v; const n = Math.round(8 + lvl * 2), a0 = rnd(0, 1);
+    const lvl = ST.endless ? Math.min(2, G.lap * .5) : b.ph / (b.def.phases.length - 1) * 2; b.atk = (2.9 - lvl * .3) / G.pace.v; const n = Math.round(8 + lvl * 2), a0 = rnd(0, 1);
     for (let i = 0; i < n; i++) { const a = a0 + i / n * 6.283; eshots.push({ k: '?', x: b.x, y: b.y - 20, vx: Math.cos(a) * 112, vy: Math.sin(a) * 112, r: 11, life: 5 }); }
     snd('nova', 100, 160, .25, 'sawtooth', .04, -80);
   }
@@ -223,12 +257,13 @@ function bossDown() {
   burstFx(boss.x, boss.y - 30, BT[boss.type].c, 40); shake = .4; eshots = []; tune([523, 659, 784, 1047]);
   foes.forEach(e => burstFx(e.x, e.y - 20, '#9aa0b0', 5)); foes = [];
   const ph = boss.def.phases[boss.ph], m = MYTHS[ph.mythId];
-  if (boss.ph < boss.def.phases.length - 1) { bossPhase(boss.ph + 1); if (narrow()) openDlg('dlg', { k: 'phase', m }); else say(m.right, 9); }
+  if (ST.endless) lapDone(ph.mythId);
+  else if (boss.ph < boss.def.phases.length - 1) { bossPhase(boss.ph + 1); if (narrow()) openDlg('dlg', { k: 'phase', m }); else say(m.right, 9); }
   else { boss = null; foes = []; G.over = true; G.win = 1.6; hudBoss(); say(m.right, 9); }
 }
 
 /* ============ 玩家與攻擊 ============ */
-const rate = () => .5 * Math.pow(.88, G.pas.rate), power = m => 10 * (1 + .3 * (G.mod[m] - 1)) * (1 + .25 * G.pas.conc) * (G.evo[m] ? 1.35 : 1);
+const rate = () => (ST.endless ? .4 : .5) * Math.pow(.88, G.pas.rate), power = m => 10 * (1 + .3 * (G.mod[m] - 1)) * (1 + .25 * G.pas.conc) * (G.evo[m] ? 1.35 : 1);
 function hurtPlayer(x, y) {
   if (P.inv > 0 || G.over) return;
   P.inv = 1.4; G.hp--; G.hits = (G.hits || 0) + 1; shake = .22; snd('hurt', 50, 110, .2, 'square', .05, -40); hudHp();
@@ -290,6 +325,7 @@ function onHit(b, e) {
   if (e.type !== b.m) { wrongHit(b, e); b.hit.push(e); return b.st === 'wave' ? 'go' : 'stop'; }
   if (J && e.sub === J.sub && !J.done) {
     J.done = true; const rt = time - J.t0;
+    if (J.need && !J.any) { G.run++; G.runMax = Math.max(G.runMax, G.run); if (ST.endless && G.run % 10 === 0) { text(P.x, P.y - 94, '連對 ' + G.run + (G.hp < G.max ? '，護盾 +1' : ''), '#ffd23f'); G.hp = Math.min(G.max, G.hp + 1); hudHp(); tune([660, 880], 70); } }
     if (J.need) { G.rts.push(rt); if (rt < 2.2 * G.think && !J.any) { G.quick++; text(P.x, P.y - 74, '判斷正確 ' + rt.toFixed(1) + ' 秒', '#8fe3c4'); if (G.quick % 3 === 0) addXp(2); } }
   }
   const lv = G.mod[b.m], l = Math.hypot(b.vx, b.vy), kx = b.vx / l * 46, ky = b.vy / l * 46;
@@ -321,7 +357,7 @@ function wrongHit(b, e) {
   /* 換成錯的模組馬上算一次。沒有換的話可能只是還在看，先給提示，拖太久才算 */
   const wait = time - J.t0, s = SUBST[J.sub];
   if (J.sw || wait > 4.5 * G.think) {
-    J.miss = J.any = true; const n = (G.miss[J.sub] = (G.miss[J.sub] || 0) + 1) + (J.tip ? 1 : 0);
+    J.miss = J.any = true; G.run = 0; const n = (G.miss[J.sub] = (G.miss[J.sub] || 0) + 1) + (J.tip ? 1 : 0);
     say(NAME(J.sub) + '：' + (n < 3 ? s.h[n - 1] : '答案是' + BT[s.type].name + '。' + s.ev), 6);
   } else if (wait > 2.4 * G.think && !J.tip) { J.tip = true; say(NAME(J.sub) + '：' + s.h[0], 6); }
 }
@@ -353,7 +389,7 @@ function updatePlayer(dt) {
   if (stick && stick.on) { mx = stick.dx; my = stick.dy; }
   if (G.bot) [mx, my] = G.bot();
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
-  P.cold = Math.max(0, (P.cold || 0) - dt); const v = 168 * (1 + .12 * G.pas.heat) * (P.cold > 0 ? .6 : 1), pl = Math.hypot(P.px, P.py), pk = pl > 62 ? 62 / pl : 1;
+  P.cold = Math.max(0, (P.cold || 0) - dt); const v = (ST.endless ? 192 : 168) * (1 + .12 * G.pas.heat) * (P.cold > 0 ? .6 : 1), pl = Math.hypot(P.px, P.py), pk = pl > 62 ? 62 / pl : 1;
   P.x += P.px * pk * dt; P.y += P.py * pk * dt; P.px = P.py = 0;
   P.x += (mx * v + P.vx) * dt; P.y += (my * v + P.vy) * dt; P.vx *= Math.pow(.004, dt); P.vy *= Math.pow(.004, dt);
   P.moving = l > .1; if (P.moving) { P.step += dt * 11; if (!tgt) P.face = mx < 0 ? -1 : mx > 0 ? 1 : P.face; }
@@ -376,6 +412,7 @@ function addXp(n) { G.xp += n * G.pace.xp * (ST.xp || 1); }
 function update(dt) {
   time += dt; G.t += dt; G.pulse -= dt; G.pud -= dt; shake = Math.max(0, shake - dt);
   if (G.win) { G.win -= dt; if (G.win <= 0) { G.win = 0; openEnd(); return; } }
+  else if (ST.endless) { if (!boss && G.t >= G.next) nextEndless(); }
   else if (!boss && !G.over) { const w = Math.floor(G.t / WAVE); if (w >= WAVES) startBoss(); else if (w > G.wave) { startWave(w); if (scene !== 'play') return; } }
   if (!G.over) updateSpawn(dt);
   updatePlayer(dt); if (scene !== 'play') return;
@@ -386,7 +423,7 @@ function update(dt) {
   updateGems(dt);
   if (ghostT > 0 && (ghostT -= dt) <= 0) $('ghost').hidden = true;
   if (sideT > 0 && (sideT -= dt) <= 0) $('side').hidden = true;
-  if (G.xp >= G.need && !G.over) { G.xp -= G.need; G.need = Math.round(G.need * 1.1 + 2); G.lv++; openLevel(); }
+  if (G.xp >= G.need && !G.over) { G.xp -= G.need; G.need = ST.endless ? Math.round(G.need * 1.12 + 6) : Math.round(G.need * 1.1 + 2); G.lv++; openLevel(); }
 }
 function updateFx(dt) { for (const f of fx) { f.t -= dt; if (f.k === 'p') { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 260 * dt; } if (f.k === 'txt') f.y -= 28 * dt; } fx = fx.filter(f => f.t > 0); if (fx.length > 420) fx.splice(0, fx.length - 420); }
 function burstFx(x, y, c, n) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = rnd(40, 190); fx.push({ k: 'p', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, c, t: rnd(.25, .6), s: rnd(2, 5) }); } }
@@ -401,22 +438,22 @@ function sideCard(k, sec, hide) {
   const s = SUBST[k]; $('side').className = boss ? 'b' : '';
   $('side').innerHTML = '<div class="new">' + (boss ? '看資料判斷' : '新的試劑瓶') + '</div><h3>' + head(k) + '</h3>' + rowsHtml(k, SV_BRIEF[FS(k)], hide) + (s.claim && !boss ? '<div class="say">' + esc(quote(s.claim)) + '</div>' : ''); $('side').hidden = false; sideT = sec || 9 * G.think;
 }
-function hudHp() { let h = ''; for (let i = 0; i < G.max; i++) h += '<svg viewBox="0 0 22 24"><path d="M2 5 Q11 1 20 5 V13 Q18 20 11 23 Q4 20 2 13 Z" fill="' + (i < G.hp ? '#8fd0ff' : 'rgba(255,255,255,.08)') + '" stroke="' + (i < G.hp ? '#dff1ff' : 'rgba(255,255,255,.28)') + '" stroke-width="1.5"/></svg>'; $('hp').innerHTML = h; }
-function hudMods() { $('mods').className = G.mods.length > 3 ? 'many' : ''; $('mods').innerHTML = G.mods.map((m, i) => '<button class="mod' + (G.sel === m ? ' on' : '') + '" data-m="' + m + '" style="--c:' + BT[m].c + '" tabindex="-1"><i>' + (i + 1) + '</i><span>' + BT[m].name + '</span><small>' + [1, 2, 3, 4].map(n => '<u class="' + (G.mod[m] >= n ? 'on' : '') + '"></u>').join('') + (G.evo[m] ? '<u class="on" style="width:18px"></u>' : '') + '</small></button>').join(''); }
+function hudHp() { $('hp').className = G.max > 5 ? 'many' : ''; let h = ''; for (let i = 0; i < G.max; i++) h += '<svg viewBox="0 0 22 24"><path d="M2 5 Q11 1 20 5 V13 Q18 20 11 23 Q4 20 2 13 Z" fill="' + (i < G.hp ? '#8fd0ff' : 'rgba(255,255,255,.08)') + '" stroke="' + (i < G.hp ? '#dff1ff' : 'rgba(255,255,255,.28)') + '" stroke-width="1.5"/></svg>'; $('hp').innerHTML = h; }
+function hudMods() { $('mods').className = G.mods.length > 3 || G.mods.some(m => BT[m].name.length > 3) ? 'many' : ''; $('mods').innerHTML = G.mods.map((m, i) => '<button class="mod' + (G.sel === m ? ' on' : '') + '" data-m="' + m + '" style="--c:' + BT[m].c + '" tabindex="-1"><i>' + (i + 1) + '</i><span>' + BT[m].name + '</span><small>' + [1, 2, 3, 4].map(n => '<u class="' + (G.mod[m] >= n ? 'on' : '') + '"></u>').join('') + (G.evo[m] ? '<u class="on" style="width:18px"></u>' : '') + '</small></button>').join(''); }
 function hudTarget() { const t = $('tgt'); if (!J) { t.hidden = true; return; } const s = SUBST[J.sub], x = s[SV_PILL[FS(J.sub)]]; t.hidden = false; t.innerHTML = '目標　<b>' + (x ? esc(NAME(J.sub)) : head(J.sub)) + '</b>' + (x ? '<small>' + esc(x) + '</small>' : ''); }
 function hudBoss() { const b = $('bossbar'); b.hidden = !boss; if (!boss) return; const ph = boss.def.phases; b.querySelector('b').textContent = boss.def.name + '：' + NAME(boss.sub); b.querySelector('div').innerHTML = ph.map((_, i) => '<u><i style="width:' + (i < boss.ph ? 0 : i > boss.ph ? 100 : clamp(boss.hp / boss.max * 100, 0, 100)) + '%"></i></u>').join(''); b.querySelector('p').textContent = quote(ph[boss.ph].claim); }
 let hudT = '';
 function hudTick() {
-  const left = Math.max(0, WAVE * WAVES - G.t), s = boss ? '頭目' : Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0');
-  const k = s + G.lv + '|' + G.xp + '|' + G.kills; if (k === hudT) return; hudT = k;
-  $('clock').innerHTML = '<b>' + s + '</b><span>擊破 ' + G.kills + '</span>'; $('lv').textContent = (G.mix ? UNIT[G.mods[0]].no : ST.no) + ' ' + (G.mix ? UNIT[G.mods[0]].name : ST.name) + '　等級 ' + G.lv; $('xp').firstElementChild.style.width = clamp(G.xp / G.need * 100, 0, 100) + '%';
+  const s = boss ? '頭目' : mmss(ST.endless ? G.t : Math.max(0, WAVE * WAVES - G.t)), nx = ST.endless && !boss && G.wave >= 0 && G.next - G.t < 2.5 ? SV_STAGES[G.queue[0]] || SV_STAGES.king : null;
+  const sub = nx ? '接著　' + (nx.mix ? '迷思之王' : nx.no + ' ' + nx.name) : '擊破 ' + G.kills + (ST.endless ? '　連對 ' + G.run : ''), k = s + G.lv + '|' + G.xp + '|' + sub; if (k === hudT) return; hudT = k;
+  $('clock').innerHTML = '<b>' + s + '</b><span' + (nx ? ' class="nx"' : '') + '>' + sub + '</span>'; $('lv').textContent = (G.mix ? UNIT[G.mods[0]].no : ST.no) + ' ' + (G.mix ? UNIT[G.mods[0]].name : ST.name) + '　等級 ' + G.lv; $('xp').firstElementChild.style.width = clamp(G.xp / G.need * 100, 0, 100) + '%';
 }
 function hudAll() { hudT = ''; hudHp(); hudMods(); hudTarget(); hudBoss(); hudTick(); }
 
 /* 速度選擇，標題和結算畫面共用 */
 const paceHtml = () => '<div class="seg" role="group" aria-label="速度"><span>速度</span>' + Object.keys(SV_PACE).map(k => '<button data-p="' + k + '" aria-pressed="' + (save.pace === k) + '">' + SV_PACE[k].name + '</button>').join('') + '</div>';
 function setPace(k) { if (!SV_PACE[k]) return; save.pace = k; persist(); drawPace(); if (D && D.k === 'end') renderDlg(); }
-function drawPace() { $('pace').innerHTML = paceHtml() + '<p>' + (ST.mix ? SV_PACE[save.pace].mix : SV_PACE[save.pace].text) + '</p>'; }
+function drawPace() { $('pace').innerHTML = paceHtml() + '<p>' + SV_PACE[save.pace][ST.endless ? 'end' : ST.mix ? 'mix' : 'text'] + '</p>'; }
 const stepPace = d => { const a = Object.keys(SV_PACE); setPace(a[clamp(a.indexOf(save.pace) + d, 0, a.length - 1)]); };
 $('pace').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) { setPace(b.dataset.p); if (ev.detail) document.activeElement.blur(); else $('pace').querySelector('[aria-pressed=true]').focus(); } });
 
@@ -432,6 +469,8 @@ const evidence = k => SUBST[k].ev + (SUBST[k].mythId ? MYTHS[SUBST[k].mythId].ri
 function openIntro(k) { openDlg('dlg', { k: 'intro', sub: k, bad: [], tip: G.wave === 0 ? '先看資料，再選模組。' : '' }); }
 function openLevel() {
   tune([523, 659, 784]);
+  /* 無盡模式升級不答題，題目集中在迷思之王退場時 */
+  if (ST.endless) { const ups = upgrades(3); if (ups.length) { openDlg('dlg', { k: 'level', q: null, done: true, bad: [], ups }); dlgLock = performance.now() + 500; } else { G.hp = Math.min(G.max, G.hp + 1); hudHp(); text(P.x, P.y - 74, '護盾 +1', '#8fd0ff'); } return; }
   /* 先預告下一波的物質；沒有的話，優先問這場答錯過的 */
   const next = G.order[G.wave + 1], missed = Object.keys(G.miss).filter(k => SUBST[k].act && (!G.asked[k] || G.asked[k] < 2)).sort((a, b) => G.miss[b] - G.miss[a]);
   const my = k => SUBST[k].mythId && QS[SUBST[k].mythId] && !G.asked[SUBST[k].mythId] ? SUBST[k].mythId : null;
@@ -498,7 +537,7 @@ function openDown() {
 }
 function openEnd() {
   const list = Object.keys(G.miss).sort((a, b) => G.miss[b] - G.miss[a]), met = Object.keys(G.met).length;
-  const rc = rec(); rc.runs++; rc.best = Math.max(rc.best, G.kills);
+  bank().runs++;
   for (const k in G.met) if (!G.miss[k] && save.miss[k]) save.miss[k]--;
   for (const k of list) save.miss[k] = Math.min(5, (save.miss[k] || 0) + G.miss[k]);
   persist(); tune([523, 659, 784, 1047, 1319], 110);
@@ -510,10 +549,10 @@ function renderDlg() {
   else if (D.k === 'level' && !D.done) {
     const q = D.q;
     if (q.t === 'sub') { const s = SUBST[q.sub]; h = '<h2>' + head(q.sub) + '</h2><p class="lead">升到等級 ' + G.lv + '。' + q.pre + askOf(q.sub) + '</p>' + rowsHtml(q.sub) + (s.claim ? '<div class="say">' + esc(quote(s.claim)) + '</div>' : '') + modOpts(q.sub) + tipHtml(); }
-    else { const m = QS[q.id]; h = '<h2>升到等級 ' + G.lv + '</h2><p style="font-size:18px">' + esc(m.q) + '</p><div class="opts">' + D.ord.map((o, i) => '<button class="opt" data-o="' + o + '"' + (D.bad.includes(String(o)) ? ' disabled' : '') + '><i>' + (i + 1) + '</i>' + esc(m.o[o]) + '</button>').join('') + '</div>' + tipHtml(); }
+    else { const m = QS[q.id]; h = '<h2>' + (q.head || '升到等級 ' + G.lv) + '</h2><p style="font-size:18px">' + esc(m.q) + '</p><div class="opts">' + D.ord.map((o, i) => '<button class="opt" data-o="' + o + '"' + (D.bad.includes(String(o)) ? ' disabled' : '') + '><i>' + (i + 1) + '</i>' + esc(m.o[o]) + '</button>').join('') + '</div>' + tipHtml(); }
   } else if (D.k === 'level') {
-    const q = D.q, ex = q.t === 'sub' ? BT[SUBST[q.sub].type].name + '。' + evidence(q.sub) : MYTHS[q.id].right;
-    h = '<h2>選一項強化</h2><div class="tip ok"><b>' + (D.bad.length ? '答對了' : '一次答對，多一個選項') + '</b>　' + esc(ex) + '</div><div class="ups">' + D.ups.map((u, i) => '<button class="up' + (u.evo ? ' evo' : '') + '" style="--c:' + u.c + '" data-u="' + u.id + '"><b>' + (i + 1) + '　' + esc(u.name) + '</b><em>' + esc(u.lv) + '</em><span>' + esc(u.text) + (u.eff ? '<br><u>' + esc(u.eff) + '</u>' : '') + '</span></button>').join('') + '</div>';
+    const q = D.q, ex = !q ? '' : q.t === 'sub' ? BT[SUBST[q.sub].type].name + '。' + evidence(q.sub) : MYTHS[q.id].right;
+    h = '<h2>選一項強化</h2>' + (!q ? '' : '<div class="tip ok"><b>' + (D.bad.length ? '答對了' : '一次答對，多一個選項') + '</b>　' + esc(ex) + '</div>') + '<div class="ups">' + D.ups.map((u, i) => '<button class="up' + (u.evo ? ' evo' : '') + '" style="--c:' + u.c + '" data-u="' + u.id + '"><b>' + (i + 1) + '　' + esc(u.name) + '</b><em>' + esc(u.lv) + '</em><span>' + esc(u.text) + (u.eff ? '<br><u>' + esc(u.eff) + '</u>' : '') + '</span></button>').join('') + '</div>';
     if (!D.ups.length) h += '<div class="acts"><button class="btn" data-a="close">繼續</button></div>';
   } else if (D.k === 'obs') {
     const k = D.list[D.i], s = SUBST[k], a = ACTS[s.act], n = D.hint[k] || 0, hide = boss && boss.sub === k ? boss.def.phases[boss.ph].hide || [] : [];
@@ -521,12 +560,12 @@ function renderDlg() {
       '<div class="opts three' + (G.mods.length > 3 ? ' many' : '') + '">' + G.mods.map((m, i) => '<button class="opt' + (G.sel === m ? ' sel' : '') + '" style="--c:' + BT[m].c + '" data-m="' + m + '"><i>' + (i + 1) + '</i>' + BT[m].name + '</button>').join('') + '</div>' + (n ? '<div class="tip">' + esc(n < 3 ? s.h[n - 1] : '答案是' + BT[s.type].name + '。' + s.ev) + '</div>' : '') +
       '<div class="acts"><button class="btn q" data-a="hint">向學長求助</button><button class="btn" data-a="close">回到戰鬥</button></div>';
   } else if (D.k === 'down') {
-    const s = SUBST[D.sub]; h = '<h2>先喘口氣</h2><p>護盾用完了，學長幫你把瓶子推開，護盾也補滿了，繼續就好。</p><h3>' + (D.any ? '這場最常判斷錯的是' : '目前遇到的是') + head(D.sub) + '</h3>' + rowsHtml(D.sub, SV_BRIEF[FS(D.sub)].concat('note'), hidden(D.sub) ? boss.def.phases[boss.ph].hide : []) + '<div class="tip">' + esc(s.h[1]) + '</div><div class="acts"><button class="btn" data-a="close">繼續</button></div>';
+    const s = SUBST[D.sub]; h = '<h2>先喘口氣</h2><p>護盾用完了，學長幫你把瓶子推開，護盾也補滿了，繼續就好。</p><h3>' + (D.any ? '這場最常判斷錯的是' : '目前遇到的是') + head(D.sub) + '</h3>' + rowsHtml(D.sub, SV_BRIEF[FS(D.sub)].concat('note'), hidden(D.sub) ? boss.def.phases[boss.ph].hide : []) + '<div class="tip">' + esc(s.h[1]) + '</div><div class="acts">' + (ST.endless ? '<button class="btn q" data-a="quit">結束這場</button>' : '') + '<button class="btn" data-a="close">繼續</button></div>';
   } else if (D.k === 'phase') h = '<h2>打破一個迷思</h2><div class="say">' + esc(quote(D.m.wrong)) + '</div><p>' + esc(D.m.right) + '</p><p class="lead">頭目換了樣子，看清楚牠現在是什麼物質。</p><div class="acts"><button class="btn" data-a="close">繼續</button></div>';
   else if (D.k === 'pause') h = '<h2>暫停</h2><p class="lead">' + (touch ? '拖曳畫面移動，點下方按鈕換模組，點瓶子指定目標。' : '移動 WASD 或方向鍵，數字鍵換模組，E 查看物質資料，點瓶子指定目標。') + '</p><div class="acts"><button class="btn q" data-a="mute">音效 ' + (save.muted ? '關' : '開') + '</button><button class="btn q" data-a="quit">結束這場</button><button class="btn" data-a="close">繼續</button></div>';
   else if (D.k === 'end') {
     const rt = G.rts.length ? (G.rts.reduce((a, b) => a + b, 0) / G.rts.length).toFixed(1) + ' 秒' : '—', clean = Object.keys(G.met).filter(k => !G.miss[k]).length, qm = Object.keys(G.qmiss);
-    h = '<h2>' + ST.no + ' ' + ST.name + '：' + (G.quit ? '這場先到這裡' : '實驗室恢復平靜') + '</h2><div class="stats"><div><b>' + G.kills + '</b><span>擊破的試劑瓶</span></div><div><b>' + clean + ' / ' + D.met + '</b><span>沒有判斷錯的物質</span></div><div><b>' + rt + '</b><span>換對模組的平均時間</span></div><div><b>' + G.downs + '</b><span>重新補滿護盾的次數</span></div></div>' +
+    h = '<h2>' + ST.no + ' ' + ST.name + '：' + (G.quit ? '這場先到這裡' : '實驗室恢復平靜') + '</h2><div class="stats">' + (ST.endless ? '<div><b>' + mmss(G.t) + '</b><span>這場的時間</span></div><div><b>' + G.runMax + '</b><span>最長連續判斷正確</span></div>' : '') + '<div><b>' + G.kills + '</b><span>擊破的試劑瓶</span></div>' + (ST.endless ? '' : '<div><b>' + clean + ' / ' + D.met + '</b><span>沒有判斷錯的物質</span></div>') + '<div><b>' + rt + '</b><span>換對模組的平均時間</span></div>' + (ST.endless ? '' : '<div><b>' + G.downs + '</b><span>重新補滿護盾的次數</span></div>') + '</div>' +
       '<h3>' + (D.list.length || qm.length ? '這場要複習的' : '這場全部判斷正確') + '</h3><div class="rev">' + D.list.slice(0, 8).map(k => { const s = SUBST[k]; return '<article style="--c:' + BT[s.type].c + '"><header><b>' + head(k) + '</b><em>' + BT[s.type].name + '</em><span>判斷錯 ' + G.miss[k] + ' 次</span></header><p>' + esc(evidence(k)) + '</p></article>'; }).join('') +
       qm.filter(id => !D.list.some(k => SUBST[k].mythId === id)).map(id => '<article><header><b>' + esc(QS[id].q) + '</b></header><p>' + esc(MYTHS[id].right) + '</p></article>').join('') + (D.list.length || qm.length ? '' : '<p class="lead">下一場會換上你還沒看過的物質。</p>') + '</div>' +
       '<div class="acts stick">' + paceHtml() + '<button class="btn q" data-a="title">回標題</button><button class="btn" data-a="again">再玩一場</button></div>';
@@ -625,7 +664,7 @@ function jar(sub, big, mask) {
   return sprites[id] = c;
 }
 function makeFloor() {
-  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), th = ST.theme;
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), th = look().theme;
   for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const f = th.floor[(i * 7 + j * 5 + i * j) % 4]; x.fillStyle = f; x.fillRect(i * 64, j * 64, 64, 64); x.fillStyle = 'rgba(255,255,255,.022)'; x.fillRect(i * 64 + 2, j * 64 + 2, 60, 2); x.fillStyle = 'rgba(0,0,0,.2)'; x.fillRect(i * 64 + 2, j * 64 + 60, 60, 2); x.strokeStyle = th.grout; x.lineWidth = 2; x.strokeRect(i * 64, j * 64, 64, 64); }
   return c;
 }
@@ -638,17 +677,18 @@ const MOTIF = {
   heat(x, y) { for (const q of [40, 27, 14]) { ctx.beginPath(); ctx.arc(x, y, q, 0, 7); ctx.stroke(); } },
   sol(x, y) { ctx.beginPath(); ctx.moveTo(x - 9, y - 36); ctx.lineTo(x - 9, y - 12); ctx.lineTo(x - 32, y + 30); ctx.lineTo(x + 32, y + 30); ctx.lineTo(x + 9, y - 12); ctx.lineTo(x + 9, y - 36); ctx.moveTo(x - 22, y + 11); ctx.lineTo(x + 22, y + 11); ctx.stroke(); },
   green(x, y) { ctx.beginPath(); ctx.moveTo(x - 34, y + 26); ctx.quadraticCurveTo(x - 34, y - 30, x + 34, y - 28); ctx.quadraticCurveTo(x + 32, y + 28, x - 34, y + 26); ctx.lineTo(x + 14, y - 12); ctx.stroke(); },
+  endless(x, y) { for (const q of [-19, 19]) { ctx.beginPath(); ctx.arc(x + q, y, 19, 0, 7); ctx.stroke(); } },
   king(x, y) { ctx.beginPath(); ctx.moveTo(x - 36, y + 22); ctx.lineTo(x - 40, y - 18); ctx.lineTo(x - 17, y); ctx.lineTo(x, y - 28); ctx.lineTo(x + 17, y); ctx.lineTo(x + 40, y - 18); ctx.lineTo(x + 36, y + 22); ctx.closePath(); ctx.stroke(); }
 };
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 function drawFloor(cx, cy) {
-  floorPat = floorPat || makeFloor();
+  floorPat = floorPat || makeFloor(); const LK = look();
   const x0 = cx - V.w / 2, y0 = cy - V.h / 2;
   for (let x = Math.floor(x0 / 256) * 256; x < x0 + V.w; x += 256) for (let y = Math.floor(y0 / 256) * 256; y < y0 + V.h; y += 256) ctx.drawImage(floorPat, x, y, 256.5, 256.5);
   for (let i = Math.floor(x0 / 210) - 1; i <= (x0 + V.w) / 210 + 1; i++) for (let j = Math.floor(y0 / 210) - 1; j <= (y0 + V.h) / 210 + 1; j++) {
     const h = hash(i, j), x = i * 210 + hash(j, i + 9) * 130 + 40, y = j * 210 + hash(i + 5, j) * 130 + 40;
-    if (h < .13) { /* 排水格柵，透出爐火 */ ctx.fillStyle = '#0c0814'; rr(ctx, x - 34, y - 24, 68, 48, 5); ctx.fill(); const g = ctx.createRadialGradient(x, y, 2, x, y, 90); g.addColorStop(0, ST.theme.glow + '55'); g.addColorStop(1, ST.theme.glow + '00'); ctx.fillStyle = g; ctx.fillRect(x - 90, y - 90, 180, 180); ctx.fillStyle = ST.theme.glow; for (let k = 0; k < 5; k++) { rr(ctx, x - 28 + k * 12, y - 18, 6, 36, 2); ctx.fill(); } }
-    else if (h < .27) { ctx.save(); ctx.globalAlpha = .17; ctx.strokeStyle = ST.color; ctx.lineWidth = 4; MOTIF[ST.id](x, y); ctx.restore(); }
+    if (h < .13) { /* 排水格柵，透出爐火 */ ctx.fillStyle = '#0c0814'; rr(ctx, x - 34, y - 24, 68, 48, 5); ctx.fill(); const g = ctx.createRadialGradient(x, y, 2, x, y, 90); g.addColorStop(0, LK.theme.glow + '55'); g.addColorStop(1, LK.theme.glow + '00'); ctx.fillStyle = g; ctx.fillRect(x - 90, y - 90, 180, 180); ctx.fillStyle = LK.theme.glow; for (let k = 0; k < 5; k++) { rr(ctx, x - 28 + k * 12, y - 18, 6, 36, 2); ctx.fill(); } }
+    else if (h < .27) { ctx.save(); ctx.globalAlpha = .17; ctx.strokeStyle = LK.color; ctx.lineWidth = 4; MOTIF[LK.id](x, y); ctx.restore(); }
     else if (h < .42) { ctx.fillStyle = ['rgba(77,184,255,.12)', 'rgba(255,93,143,.11)', 'rgba(255,210,63,.09)', 'rgba(110,220,160,.1)'][Math.floor(h * 1000) % 4]; ctx.beginPath(); ctx.ellipse(x, y, 40, 22, h * 9, 0, 7); ctx.ellipse(x + 34, y + 14, 14, 9, 0, 0, 7); ctx.fill(); }
     else if (h < .53) { ctx.fillStyle = 'rgba(205,225,255,.28)'; for (let k = 0; k < 6; k++) { const a = k * 2.4 + h * 20, q = 8 + k * 6; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * q, y + Math.sin(a) * q); ctx.lineTo(x + Math.cos(a) * q + 9, y + Math.sin(a) * q + 3); ctx.lineTo(x + Math.cos(a) * q + 2, y + Math.sin(a) * q + 8); ctx.fill(); } }
     else if (h < .59) { ctx.save(); ctx.translate(x, y); ctx.rotate(h > .56 ? 0 : 1.5708); for (let k = 0; k < 7; k++) { ctx.fillStyle = k % 2 ? 'rgba(20,14,30,.6)' : 'rgba(255,180,60,.2)'; ctx.beginPath(); ctx.moveTo(-70 + k * 20, 7); ctx.lineTo(-60 + k * 20, -7); ctx.lineTo(-40 + k * 20, -7); ctx.lineTo(-50 + k * 20, 7); ctx.fill(); } ctx.restore(); }
@@ -726,6 +766,7 @@ function drawFx() {
   }
   ctx.globalAlpha = 1; const fs = Math.max(15, 13 / V.s); ctx.font = '700 ' + fs + 'px "Noto Sans TC",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(12,8,22,.85)'; ctx.lineJoin = 'round';
   for (const f of fx) if (f.k === 'txt') { ctx.globalAlpha = clamp(f.t * 2, 0, 1); ctx.strokeText(f.s, f.x, f.y); ctx.fillStyle = f.c; ctx.fillText(f.s, f.x, f.y); }
+  for (const f of fx) if (f.k === 'big') { ctx.globalAlpha = clamp(f.t * 2.5, 0, 1); ctx.textAlign = 'center'; ctx.font = '900 40px "Noto Serif TC",serif'; ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(12,8,22,.85)'; const x = P.x + camX, y = P.y + camY + (V.ph > V.pw ? V.h * .16 : -V.h * .2); ctx.strokeText(f.s, x, y); ctx.fillStyle = f.c; ctx.fillText(f.s, x, y); }
   ctx.globalAlpha = 1;
 }
 /* 頭目戰時鏡頭往頭目偏，兩邊都看得清楚 */
@@ -763,22 +804,21 @@ function loop(now) {
   render(); requestAnimationFrame(loop);
 }
 function start() {
-  initAudio(); newGame(); $('title').hidden = true; $('dlg').hidden = true; D = null; $('hud').hidden = false; $('ghost').hidden = $('side').hidden = true; ghostT = sideT = 0; scene = 'play'; last = performance.now(); hudAll();
+  initAudio(); newGame(); $('title').hidden = true; $('dlg').hidden = true; D = null; $('hud').hidden = false; $('ghost').hidden = $('side').hidden = true; ghostT = sideT = 0; scene = 'play'; paint(); last = performance.now(); hudAll();
   if (document.activeElement) document.activeElement.blur();
 }
 function setStage(id) {
-  if (!SV_STAGES[id]) return; ST = SV_STAGES[id]; save.stage = id; persist(); floorPat = null;
-  document.documentElement.style.setProperty('--ember', ST.color);
+  if (!SV_STAGES[id]) return; ST = SV_STAGES[id]; save.stage = id; persist();
   try { history.replaceState(null, '', '#' + id); } catch (e) {}
 }
 function drawUnits() {
   $('units').innerHTML = ORDER.map(id => { const u = SV_STAGES[id], n = (save.st[id] || {}).runs; return '<button data-u="' + id + '" style="--c:' + u.color + '" aria-pressed="' + (ST.id === id) + '"' + (n ? ' class="seen"' : '') + '><i>' + u.no + '</i>' + u.name + '</button>'; }).join('');
-  $('about').textContent = ST.mix ? '每一波換一個單元，模組也跟著換，最後對上迷思之王。' : '模組：' + ST.mods.map(m => BT[m].name).join('、');
+  $('about').textContent = ST.endless ? '約 10 秒換一個單元，愈打愈快，沒有終點。' : ST.mix ? '每一波換一個單元，模組也跟著換，最後對上迷思之王。' : '模組：' + ST.mods.map(m => BT[m].name).join('、');
 }
 $('units').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; setStage(b.dataset.u); showTitle(); if (ev.detail) document.activeElement.blur(); else $('units').querySelector('[aria-pressed=true]').focus(); });
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (scene === 'title' && SV_STAGES[h] && h !== ST.id) { setStage(h); showTitle(); } });
 function showTitle() {
-  newGame(); $('dlg').hidden = true; D = null; $('hud').hidden = true; $('title').hidden = false; scene = 'title'; tgt = null;
+  scene = 'title'; newGame(); paint(); $('dlg').hidden = true; D = null; $('hud').hidden = true; $('title').hidden = false; tgt = null;
   const all = ST.mix ? ST.mix.reduce((o, id) => o.concat(shuffle(SV_STAGES[id].trick).slice(0, 4)), []) : [...new Set([].concat(ST.trick, ...ST.mods.map(poolOf)))], por = V.ph > V.pw;
   const cx = por ? 0 : V.w * .27, cy = por ? -V.h * .33 : 24;
   let i = 0; for (const k of shuffle(all)) {
@@ -786,7 +826,7 @@ function showTitle() {
     if (Math.abs(x) < V.w / 2 + 20 && Math.abs(y) < V.h / 2 + 20) spawnAt(k, x, y, { act: 'soft' });
   }
   for (let j = 0; j < 40; j++) separate();
-  drawPace(); drawUnits(); $('bMute').textContent = '音效 ' + (save.muted ? '關' : '開'); $('best').hidden = !rec().runs; $('best').textContent = '這個單元玩過 ' + rec().runs + ' 場，最多擊破 ' + rec().best + ' 瓶';
+  drawPace(); drawUnits(); $('bMute').textContent = '音效 ' + (save.muted ? '關' : '開'); $('best').hidden = !rec().runs; $('best').textContent = ST.endless ? '玩過 ' + rec().runs + ' 場，最久 ' + mmss(rec().t || 0) + '，最長連對 ' + (rec().run || 0) : (ST.mix ? '這個模式玩過 ' : '這個單元玩過 ') + rec().runs + ' 場，最多擊破 ' + rec().best + ' 瓶';
 }
 addEventListener('resize', fit); fit(); setStage(SV_STAGES[location.hash.slice(1)] ? location.hash.slice(1) : save.stage); showTitle();
 if (document.fonts && document.fonts.ready) { document.fonts.load('700 12px "IBM Plex Mono"', 'NaCl₂').catch(() => {}); document.fonts.ready.then(() => { sprites = {}; }); }
