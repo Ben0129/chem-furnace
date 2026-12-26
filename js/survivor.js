@@ -17,8 +17,9 @@ const LABEL = k => ST.label[k] || SUBST[k].f;
 
 /* ============ 存檔與音效 ============ */
 const KEY = 'chem-survivor-v1';
-let save = { runs: 0, seen: {}, miss: {}, best: 0, muted: false };
+let save = { runs: 0, seen: {}, miss: {}, best: 0, muted: false, pace: 'mid' };
 try { save = Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+if (!SV_PACE[save.pace]) save.pace = 'mid';
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
 let ac = null, lastBeep = {};
 function initAudio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {} }
@@ -33,7 +34,7 @@ function snd(k, gap, ...a) { const n = performance.now(); if (n - (lastBeep[k] |
 const tune = (fs, gap = 80) => fs.forEach((f, i) => setTimeout(() => beep(f, .15, 'triangle', .045), i * gap));
 
 /* ============ 狀態 ============ */
-const WAVE = 24, WAVES = 10, RANGE = 370;
+const WAVE = 18, WAVES = 8, RANGE = 370;
 let scene = 'title', G, P, foes, shots, eshots, gems, fx, boss, tgt = null, focus = null, J = null, time = 0, shake = 0, ghostT = 0, sideT = 0, dlgLock = 0;
 const keys = {};
 let stick = null;
@@ -47,7 +48,7 @@ function makeOrder() {
   const sc = {}; ST.trick.forEach(k => sc[k] = w(k));
   return o.concat(mid(o), balanced(ST.trick.slice().sort((x, y) => sc[y] - sc[x]), 4));
 }
-const mid = o => shuffle(ST.mods).map(m => pick(ST.easy[m].filter(k => !o.includes(k))));
+const mid = o => [pick(ST.easy[pick(ST.mods)].filter(k => !o.includes(k)))];
 function balanced(list, n) {
   const out = [];
   for (const m of ST.mods) { const k = list.find(x => SUBST[x].type === m); if (k) out.push(k); }
@@ -56,7 +57,7 @@ function balanced(list, n) {
   return r;
 }
 function newGame() {
-  G = { t: 0, wave: -1, hp: 5, max: 5, xp: 0, need: 8, lv: 1, kills: 0, sel: ST.mods[0], mod: {}, evo: {}, pas: {}, miss: {}, qmiss: {}, met: {}, rts: [], quick: 0, downs: 0,
+  G = { pace: SV_PACE[save.pace], t: 0, wave: -1, hp: 5, max: 5, xp: 0, need: 6, lv: 1, kills: 0, sel: ST.mods[0], mod: {}, evo: {}, pas: {}, miss: {}, qmiss: {}, met: {}, rts: [], quick: 0, downs: 0,
     order: makeOrder(), active: [], spawnT: 0, grace: 2.5, cd: 0, lastSw: -9, asked: {}, tut: !save.runs, pulse: 0, over: false };
   ST.mods.forEach(m => G.mod[m] = 1); Object.keys(SV_PASSIVE).forEach(k => G.pas[k] = 0);
   P = { x: 0, y: 0, vx: 0, vy: 0, face: 1, aim: 0, inv: 0, step: 0, gx: -40, gy: -30, recoil: 0 };
@@ -64,8 +65,10 @@ function newGame() {
 }
 
 /* ============ 敵人 ============ */
+/* 難度進度，第一波 0，最後一波 9 */
+const prog = () => Math.max(0, G.wave) * 9 / (WAVES - 1);
 function spawnAt(sub, x, y, o = {}) {
-  const s = SUBST[sub], w = Math.max(0, G.wave), hp = 17 * (1 + w * .17);
+  const s = SUBST[sub], w = prog(), hp = 17 * (1 + w * .17);
   foes.push(Object.assign({ sub, type: s.type, act: s.act || 'soft', x, y, vx: 0, vy: 0, r: 19, hp, max: hp, v: rnd(42, 54) + w * 1.3, t: Math.random() * 6, tm: rnd(.6, 2.4), st: 'move', hurt: 0, slow: 0, hold: 0, dir: 1, ph: Math.random() * 6.3 }, o));
 }
 const ring = a => { const d = Math.hypot(V.w, V.h) / 2 + 40; const c = Math.cos(a), s = Math.sin(a), k = Math.min(1, Math.min((V.w / 2 + 50) / Math.max(.001, Math.abs(c) * d), (V.h / 2 + 60) / Math.max(.001, Math.abs(s) * d))); return [P.x + c * d * k, P.y + s * d * k]; };
@@ -74,8 +77,8 @@ function startWave(i) {
   G.wave = i; const k = G.order[i], prev = G.order.slice(0, i);
   const other = shuffle(prev).sort((a, b) => (G.miss[b] || 0) - (G.miss[a] || 0));
   const diff = other.filter(x => SUBST[x].type !== SUBST[k].type);
-  G.active = i < 3 ? [k] : i < 6 ? [k, diff[0]] : [k, diff[0], diff.find(x => SUBST[x].type !== SUBST[diff[0]].type) || other.find(x => x !== diff[0])];
-  G.grace = 2.2; G.met[k] = true;
+  G.active = i < G.pace.two ? [k] : i < G.pace.three ? [k, diff[0]] : [k, diff[0], diff.find(x => SUBST[x].type !== SUBST[diff[0]].type) || other.find(x => x !== diff[0])];
+  G.grace = i < 3 ? 1.8 : 1; G.met[k] = true;
   if (G.tut && i < 3) openIntro(k); else sideCard(k);
 }
 function chooseSub() { const a = G.active; if (a.length === 1) return a[0]; const r = Math.random(); return r < .5 ? a[0] : a.length === 2 || r < .76 ? a[1] : a[2]; }
@@ -88,19 +91,19 @@ function updateSpawn(dt) {
     if (boss.add <= 0 && foes.length < 9) { boss.add = 7; const same = G.order.filter(k => SUBST[k].type === boss.type); cluster(pick(same.length ? same : ST.easy[boss.type]), 4); }
     return;
   }
-  if (G.grace > 0) { G.grace -= dt; if (G.grace <= 0) cluster(G.order[G.wave], 7 + G.wave); return; }
+  if (G.grace > 0) { G.grace -= dt; if (G.grace <= 0) cluster(G.order[G.wave], Math.round((8 + prog()) * Math.sqrt(G.pace.cap))); return; }
   G.spawnT -= dt;
   if (G.spawnT <= 0) {
-    G.spawnT = Math.max(.5, 1.25 - G.wave * .06);
-    const cap = Math.min(60, 18 + G.wave * 4.6) * (1 - ease());
-    if (foes.length < cap) { const n = 1 + Math.floor(G.wave / 3); if (Math.random() < (G.active.length > 1 ? .5 : .22)) cluster(chooseSub(), n + 4); else for (let i = 0; i < n; i++) { const [x, y] = ring(rnd(0, 6.283)); spawnAt(chooseSub(), x, y); } }
+    const w = prog(); G.spawnT = Math.max(.5, 1.2 - w * .065) * G.pace.iv;
+    const cap = Math.min(60, 20 + w * 4.4) * G.pace.cap * (1 - ease());
+    if (foes.length < cap) { const n = 1 + Math.floor(w / 3); if (Math.random() < (G.active.length > 1 ? .5 : .22)) cluster(chooseSub(), n + 4); else for (let i = 0; i < n; i++) { const [x, y] = ring(rnd(0, 6.283)); spawnAt(chooseSub(), x, y); } }
   }
 }
 /* 依物質性質移動：沿用動作圖鑑的分類 */
 function moveFoe(e, dt) {
   e.t += dt; e.tm -= dt; e.hurt = Math.max(0, e.hurt - dt); e.slow = Math.max(0, e.slow - dt); e.hold = Math.max(0, e.hold - dt);
   const dx = P.x - e.x, dy = P.y - e.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
-  let v = e.v * (1 - ease() * .5), mx = ux, my = uy; e.ghost = false; e.guard = false; e.sq = 0;
+  let v = e.v * G.pace.v * (1 - ease() * .5), mx = ux, my = uy; e.ghost = false; e.guard = false; e.sq = 0;
   switch (e.act) {
     case 'brittle':
       if (e.st === 'move') { if (e.tm <= 0 && d < 185) { e.st = 'wind'; e.tm = .6; } }
@@ -149,13 +152,13 @@ function startBoss() {
   boss = { boss: true, def, ph: 0, x, y, r: 48, hp: 1, max: 1, t: 0, atk: 3, inv: 1.5, hurt: 0, vx: 0, vy: 0, slow: 0, hold: 0 };
   bossPhase(0); say(def.name + '出現了：「' + def.taunt + '」看清楚牠現在是什麼物質。', 6); tune([220, 185, 147], 160);
 }
-function bossPhase(i) { const ph = boss.def.phases[i], s = SUBST[ph.sub]; Object.assign(boss, { ph: i, sub: ph.sub, type: s.type, hp: 340, max: 340, inv: 1.6, atk: 2.4 }); hudBoss(); }
+function bossPhase(i) { const ph = boss.def.phases[i], s = SUBST[ph.sub]; Object.assign(boss, { ph: i, sub: ph.sub, type: s.type, hp: 270, max: 270, inv: 1.4, atk: 2.4 }); hudBoss(); }
 function updateBoss(dt) {
   const b = boss; b.t += dt; b.inv = Math.max(0, b.inv - dt); b.hurt = Math.max(0, b.hurt - dt); b.atk -= dt;
   const dx = P.x - b.x, dy = P.y - b.y, d = Math.hypot(dx, dy) || 1;
   const v = d > 420 ? 130 : 38; b.x += dx / d * v * dt; b.y += dy / d * v * dt;
   if (b.atk <= 0) {
-    b.atk = 2.9 - b.ph * .3; const n = 8 + b.ph * 2, a0 = rnd(0, 1);
+    b.atk = (2.9 - b.ph * .3) / G.pace.v; const n = 8 + b.ph * 2, a0 = rnd(0, 1);
     for (let i = 0; i < n; i++) { const a = a0 + i / n * 6.283; eshots.push({ k: '?', x: b.x, y: b.y - 20, vx: Math.cos(a) * 112, vy: Math.sin(a) * 112, r: 11, life: 5 }); }
     snd('nova', 100, 160, .25, 'sawtooth', .04, -80);
   }
@@ -190,7 +193,7 @@ function findTarget() {
   let best = null, bs = 1e9, near = 1e9;
   for (const e of foes) {
     if (e.ghost) continue; const d = Math.hypot(e.x - P.x, e.y - P.y); if (d > RANGE) continue;
-    near = Math.min(near, d); const sc = d - (e === tgt ? 45 : 0) - (J && e.sub === J.sub ? 75 : 0);
+    near = Math.min(near, d); const sc = d - (e === tgt ? 45 : 0) - (J && e.sub === J.sub ? G.pace.stick : 0);
     if (sc < bs) { bs = sc; best = e; }
   }
   if (boss && ok(boss) && near > (tgt === boss ? 85 : 120)) return boss;
@@ -300,11 +303,11 @@ function updateGems(dt) {
   }
   gems = gems.filter(g => !g.got);
 }
-function addXp(n) { G.xp += n; }
+function addXp(n) { G.xp += n * G.pace.xp; }
 function update(dt) {
   time += dt; G.t += dt; G.pulse -= dt; shake = Math.max(0, shake - dt);
   if (G.win) { G.win -= dt; if (G.win <= 0) { G.win = 0; openEnd(); return; } }
-  else if (!boss && !G.over) { const w = Math.floor(G.t / WAVE); if (w >= WAVES) startBoss(); else if (w !== G.wave) { startWave(w); if (scene !== 'play') return; } }
+  else if (!boss && !G.over) { const w = Math.floor(G.t / WAVE); if (w >= WAVES) startBoss(); else if (w > G.wave) { startWave(w); if (scene !== 'play') return; } }
   if (!G.over) updateSpawn(dt);
   updatePlayer(dt); if (scene !== 'play') return;
   for (const e of foes.slice()) moveFoe(e, dt);
@@ -314,7 +317,7 @@ function update(dt) {
   updateGems(dt);
   if (ghostT > 0 && (ghostT -= dt) <= 0) $('ghost').hidden = true;
   if (sideT > 0 && (sideT -= dt) <= 0) $('side').hidden = true;
-  if (G.xp >= G.need && !G.over) { G.xp -= G.need; G.need = Math.round(G.need * 1.12 + 3); G.lv++; openLevel(); }
+  if (G.xp >= G.need && !G.over) { G.xp -= G.need; G.need = Math.round(G.need * 1.1 + 2); G.lv++; openLevel(); }
 }
 function updateFx(dt) { for (const f of fx) { f.t -= dt; if (f.k === 'p') { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 260 * dt; } if (f.k === 'txt') f.y -= 28 * dt; } fx = fx.filter(f => f.t > 0); if (fx.length > 420) fx.splice(0, fx.length - 420); }
 function burstFx(x, y, c, n) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = rnd(40, 190); fx.push({ k: 'p', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40, c, t: rnd(.25, .6), s: rnd(2, 5) }); } }
@@ -335,6 +338,13 @@ function hudTick() {
   $('clock').innerHTML = '<b>' + s + '</b><span>擊破 ' + G.kills + '</span>'; $('lv').textContent = '等級 ' + G.lv; $('xp').firstElementChild.style.width = clamp(G.xp / G.need * 100, 0, 100) + '%';
 }
 function hudAll() { hudT = ''; hudHp(); hudMods(); hudTarget(); hudBoss(); hudTick(); }
+
+/* 速度選擇，標題和結算畫面共用 */
+const paceHtml = () => '<div class="seg" role="group" aria-label="速度"><span>速度</span>' + Object.keys(SV_PACE).map(k => '<button data-p="' + k + '" aria-pressed="' + (save.pace === k) + '">' + SV_PACE[k].name + '</button>').join('') + '</div>';
+function setPace(k) { if (!SV_PACE[k]) return; save.pace = k; persist(); drawPace(); if (D && D.k === 'end') renderDlg(); }
+function drawPace() { $('pace').innerHTML = paceHtml() + '<p>' + SV_PACE[save.pace].text + '</p>'; }
+const stepPace = d => { const a = Object.keys(SV_PACE); setPace(a[clamp(a.indexOf(save.pace) + d, 0, a.length - 1)]); };
+$('pace').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) { setPace(b.dataset.p); if (ev.detail) document.activeElement.blur(); else $('pace').querySelector('[aria-pressed=true]').focus(); } });
 
 /* ============ 視窗：開場判斷、升級、觀察、暫停、結算 ============ */
 let D = null;
@@ -435,7 +445,7 @@ function renderDlg() {
     h = '<h2>' + (G.quit ? '這場先到這裡' : '實驗室恢復平靜') + '</h2><div class="stats"><div><b>' + G.kills + '</b><span>擊破的試劑瓶</span></div><div><b>' + clean + ' / ' + D.met + '</b><span>沒有判斷錯的物質</span></div><div><b>' + rt + '</b><span>換對模組的平均時間</span></div><div><b>' + G.downs + '</b><span>重新補滿護盾的次數</span></div></div>' +
       '<h3>' + (D.list.length || qm.length ? '這場要複習的' : '這場全部判斷正確') + '</h3><div class="rev">' + D.list.slice(0, 8).map(k => { const s = SUBST[k]; return '<article style="--c:' + BT[s.type].c + '"><header><b>' + esc(s.name) + '</b><code>' + esc(s.f) + '</code><em>' + BT[s.type].name + '</em><span>判斷錯 ' + G.miss[k] + ' 次</span></header><p>' + esc(evidence(k)) + '</p></article>'; }).join('') +
       qm.filter(id => !D.list.some(k => SUBST[k].mythId === id)).map(id => '<article><header><b>' + esc(ST.qs[id].q) + '</b></header><p>' + esc(MYTHS[id].right) + '</p></article>').join('') + (D.list.length || qm.length ? '' : '<p class="lead">下一場會換上你還沒看過的物質。</p>') + '</div>' +
-      '<div class="acts stick"><button class="btn q" data-a="title">回標題</button><button class="btn" data-a="again">再玩一場</button></div>';
+      '<div class="acts stick">' + paceHtml() + '<button class="btn q" data-a="title">回標題</button><button class="btn" data-a="again">再玩一場</button></div>';
   }
   const keep = $('dlg').firstElementChild ? $('dlg').firstElementChild.scrollTop : 0;
   $('dlg').innerHTML = '<div class="sheet">' + h + '</div>'; $('dlg').firstElementChild.scrollTop = keep;
@@ -451,7 +461,7 @@ function dlgAct(a) {
 $('dlg').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b || !D || performance.now() < dlgLock) return;
   const d = b.dataset;
-  if (d.o !== undefined) answer(d.o); else if (d.u) takeUp(d.u); else if (d.a) dlgAct(d.a); else if (d.t) { D.i = +d.t; renderDlg(); } else if (d.m) { selectMod(d.m); renderDlg(); }
+  if (d.p) setPace(d.p); else if (d.o !== undefined) answer(d.o); else if (d.u) takeUp(d.u); else if (d.a) dlgAct(d.a); else if (d.t) { D.i = +d.t; renderDlg(); } else if (d.m) { selectMod(d.m); renderDlg(); }
 });
 function dlgKey(code) {
   if (performance.now() < dlgLock) return;
@@ -461,7 +471,7 @@ function dlgKey(code) {
   else if (D.k === 'obs') { if (n >= 0 && n < 3) { selectMod(ST.mods[n]); renderDlg(); } else if (code === 'KeyE' || code === 'Escape' || code === 'Enter') dlgAct('close'); else if (code === 'KeyH') dlgAct('hint'); else if (code === 'ArrowRight' || code === 'KeyD') { D.i = (D.i + 1) % D.list.length; renderDlg(); } else if (code === 'ArrowLeft' || code === 'KeyA') { D.i = (D.i + D.list.length - 1) % D.list.length; renderDlg(); } }
   else if (D.k === 'down') { if (code === 'Enter' || code === 'Space') dlgAct('close'); }
   else if (D.k === 'pause') { if (['Enter', 'Escape', 'KeyP'].includes(code)) dlgAct('close'); }
-  else if (D.k === 'end' && code === 'Enter') dlgAct('again');
+  else if (D.k === 'end') { if (code === 'Enter') dlgAct('again'); else if (code === 'ArrowLeft') stepPace(-1); else if (code === 'ArrowRight') stepPace(1); }
 }
 
 /* ============ 輸入 ============ */
@@ -469,7 +479,11 @@ addEventListener('keydown', ev => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   const c = ev.code; if (/^(Arrow|Space)/.test(c)) ev.preventDefault();
   if (ev.repeat) return;
-  if (scene === 'title') { if (c === 'Enter' && document.activeElement.tagName !== 'A' && document.activeElement.id !== 'bMute') { ev.preventDefault(); start(); } return; }
+  if (scene === 'title') {
+    if (c === 'ArrowLeft') stepPace(-1); else if (c === 'ArrowRight') stepPace(1);
+    else if (c === 'Enter') { const a = document.activeElement; if (!/^(A|BUTTON)$/.test(a.tagName) || a.id === 'bStart') { ev.preventDefault(); start(); } }
+    return;
+  }
   if (D) { if (c === 'Enter') ev.preventDefault(); dlgKey(c); return; }
   keys[c] = true;
   if (/^(Digit|Numpad)[1-3]$/.test(c)) selectMod(ST.mods[+c.slice(-1) - 1]);
@@ -627,7 +641,7 @@ function render() {
 /* ============ 主迴圈 ============ */
 let last = performance.now();
 function loop(now) {
-  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  const dt = clamp((now - last) / 1000, 0, .05); last = now;
   if (scene === 'play') { update(dt); if (scene === 'play') { updateFx(dt); hudTick(); } }
   else if (scene === 'title') { time += dt; if (!calm) for (const e of foes) { e.t += dt; e.x += Math.cos(e.ph + time * .3) * 9 * dt; e.y += Math.sin(e.ph + time * .3) * 9 * dt; } }
   else time += dt * .2;
@@ -640,13 +654,13 @@ function start() {
 function showTitle() {
   newGame(); $('dlg').hidden = true; D = null; $('hud').hidden = true; $('title').hidden = false; scene = 'title'; tgt = null;
   const all = ST.trick.concat(ST.easy.ion, ST.easy.cov, ST.easy.met), por = V.ph > V.pw;
-  const cx = por ? 0 : V.w * .27, cy = por ? -V.h * .27 : 24;
+  const cx = por ? 0 : V.w * .27, cy = por ? -V.h * .33 : 24;
   let i = 0; for (const k of shuffle(all)) {
-    let x, y; do { const a = i * 2.4, r = 30 + 62 * Math.sqrt(i); x = cx + Math.cos(a) * r; y = cy + Math.sin(a) * r * .84; i++; } while (i < 300 && (por ? y > -V.h * .06 || y < -V.h / 2 + 50 : x < V.w * .06));
+    let x, y; do { const a = i * 2.4, r = 30 + 62 * Math.sqrt(i); x = cx + Math.cos(a) * r; y = cy + Math.sin(a) * r * .84; i++; } while (i < 300 && (por ? y > -V.h * .2 || y < -V.h / 2 + 50 : x < V.w * .06));
     if (Math.abs(x) < V.w / 2 + 20 && Math.abs(y) < V.h / 2 + 20) spawnAt(k, x, y, { act: 'soft' });
   }
   for (let j = 0; j < 40; j++) separate();
-  $('bMute').textContent = '音效 ' + (save.muted ? '關' : '開'); $('best').hidden = !save.runs; $('best').textContent = '玩過 ' + save.runs + ' 場，最多擊破 ' + save.best + ' 瓶';
+  drawPace(); $('bMute').textContent = '音效 ' + (save.muted ? '關' : '開'); $('best').hidden = !save.runs; $('best').textContent = '玩過 ' + save.runs + ' 場，最多擊破 ' + save.best + ' 瓶';
 }
 addEventListener('resize', fit); fit(); showTitle();
 if (document.fonts && document.fonts.ready) { document.fonts.load('700 12px "IBM Plex Mono"', 'NaCl₂').catch(() => {}); document.fonts.ready.then(() => { sprites = {}; }); }

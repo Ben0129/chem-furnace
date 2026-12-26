@@ -48,6 +48,13 @@ const SV_MOVES = {
   conduct: '冒出火花後會送出電子脈衝，看到就閃開。',
   react: '停一下就急衝一次。'
 };
+/* 三種速度。v 敵人速度、cap 同時出現的數量、iv 出現間隔、two/three 第幾波開始混 2 種/3 種（從 0 算）、
+   stick 自動瞄準黏住同一種物質的程度、xp 每顆經驗的價值（讓三種速度的升級次數接近） */
+const SV_PACE = {
+  slow: { name: '慢', text: '敵人比較少、走得慢，最多 2 種物質混在一起。', v: .74, cap: .7, iv: 1.35, two: 3, three: 99, stick: 120, xp: 1.4 },
+  mid: { name: '標準', text: '第 4 波開始混合，後半段 3 種物質一起來。', v: 1, cap: 1, iv: 1, two: 3, three: 5, stick: 75, xp: 1.05 },
+  fast: { name: '快', text: '敵人更多、更快，第 3 波就開始混合。', v: 1.24, cap: 1.25, iv: .72, two: 2, three: 4, stick: 45, xp: 1.15 }
+};
 /* 共用的強化。說明的第一句是化學概念 */
 const SV_PASSIVE = {
   rate: { name: '催化劑', max: 4, text: '催化劑讓反應變快。攻擊間隔縮短 12%。' },

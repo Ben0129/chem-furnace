@@ -109,6 +109,13 @@ dl.rows dt{color:var(--dim)}dl.rows dd{margin:0;font-weight:500}
 #title h1{margin:0;font:900 clamp(46px,8vw,76px)/1.05 var(--display);text-shadow:0 0 30px rgba(255,106,43,.5)}
 #title .sub{margin:.3em 0 .9em;font-size:18px;color:#ffd9c4}
 #title dl{display:grid;grid-template-columns:auto 1fr;gap:.35em .9em;margin:1.2em 0 0;font-size:15px;color:var(--dim)}#title dd{margin:0}
+.seg{display:inline-flex;align-items:center;gap:4px;font-size:15px}
+.seg span{color:var(--dim);margin-right:.5em}
+.seg button{min-height:44px;min-width:58px;padding:0 .8em;border-radius:9px;border:1.5px solid var(--line);background:rgba(255,255,255,.04);font-weight:500}
+.seg button:hover{border-color:var(--ink)}
+.seg button[aria-pressed=true]{border-color:#8fe3c4;background:rgba(143,227,196,.2);font-weight:700}
+#pace{margin-top:1em}#pace p{margin:.4em 0 0;font-size:15px;color:#c9f3e2}
+.acts .seg{margin-right:auto}
 .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:1em}
 #best{font-size:15px;color:var(--dim);margin-top:.9em}
 
@@ -127,7 +134,7 @@ dl.rows dt{color:var(--dim)}dl.rows dd{margin:0;font-weight:500}
 }
 @media (max-height:460px){
   .sheet{padding:12px 18px;width:min(100%,860px)}.sheet h2{font-size:21px}.sheet dl.rows{font-size:14px;grid-template-columns:auto 1fr auto 1fr}.opt{min-height:42px}.opts{margin-top:8px}.tip{margin-top:8px;font-size:15px}.acts{margin-top:10px}.say{margin-top:.3em;padding-top:.3em}.sheet p{margin:.3em 0}
-  #title h1{font-size:42px}#title dl{display:none}
+  #title h1{font-size:38px}#title dl{display:none}#title .sub{margin:.1em 0 .3em}#title p{margin:.3em 0;font-size:15px}#pace{margin-top:.5em}.row{margin-top:.6em}
   #low{justify-items:end;right:calc(12px + var(--sr))}#ghost{width:min(300px,38vw)}
   #bossbar{top:58px}
 }
@@ -156,6 +163,7 @@ html:not(.touch) .tc{display:none}
     <h1>化學倖存者</h1>
     <p class="sub">③ 化學鍵　試作版</p>
     <p>失控的試劑瓶成群湧來。你會自動瞄準並攻擊，要做的是看清楚目標是什麼物質，換成對的化學鍵。用錯的打不動，學長會給你提示。</p>
+    <div id="pace"></div>
     <div class="row"><button class="btn" id="bStart">開始　<kbd style="margin-left:.5em">Enter</kbd></button><button class="btn q" id="bMute">音效 開</button><a class="btn q" href="index.html">鍵結熔爐</a></div>
     <p id="best" hidden></p>
     <dl id="keys">
