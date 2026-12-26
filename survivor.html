@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>化學倖存者</title>
-<meta name="claude:search" content="化學倖存者是一款俯視角的倖存者類動作遊戲，用來複習高一化學的化學鍵。成群的試劑瓶從四面八方靠近，角色自動瞄準最近的一瓶，玩家要判斷它是離子鍵、共價鍵或金屬鍵，切換對應的模組才打得動。升級時先答一題再選強化，結束後列出這場要複習的物質。深色實驗室風格，鍵盤或觸控操作。">
+<meta name="claude:search" content="化學倖存者是一款俯視角的倖存者類動作遊戲，用來複習高一化學七個單元：物質分類、週期表、化學鍵、莫耳與計量、反應熱、酸鹼與氧化、能源與永續，另有總複習。成群的試劑瓶從四面八方靠近，角色自動瞄準最近的一瓶，玩家要判斷它屬於哪一類，切換對應的模組才打得動。升級時先答一題再選強化，結束後列出這場要複習的物質。深色實驗室風格，鍵盤或觸控操作。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
@@ -45,12 +45,14 @@ kbd{font:600 .8em var(--mono);padding:.05em .45em;border:1px solid var(--line);b
 #low{position:absolute;left:0;right:0;bottom:calc(14px + var(--sb));display:grid;justify-items:center;gap:8px}
 #tgt{font-size:15px;padding:.2em .9em;border-radius:99px;background:rgba(14,11,22,.82);border:1px solid var(--line)}
 #tgt b{font-weight:700}#tgt code{font:600 .95em var(--mono);margin-left:.5em;color:#cfe0ff}
+#tgt{max-width:94vw;text-align:center}#tgt small{display:block;font-size:14px;color:#cfe0ff}#tgt:has(small){border-radius:14px}
 #mods{display:flex;gap:10px;pointer-events:auto}
 .mod{position:relative;display:grid;grid-template-columns:auto auto;align-items:center;column-gap:.55em;min-height:52px;padding:.3em 1em .3em .6em;border-radius:12px;border:2px solid var(--line);background:rgba(14,11,22,.84);font-weight:700}
 .mod i{grid-row:span 2;font:600 15px var(--mono);width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#10101a;background:var(--c)}
 .mod small{display:flex;gap:3px;height:5px}.mod small u{width:9px;height:4px;border-radius:2px;background:rgba(255,255,255,.2)}.mod small u.on{background:var(--c)}
 .mod span{line-height:1.2;font-size:16px;text-align:left}
 .mod.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 26%,#0e0b16)}
+#mods.many{gap:7px}#mods.many .mod{padding:.3em .7em .3em .5em;column-gap:.4em}#mods.many .mod span{font-size:15px}
 #bossbar{position:absolute;left:50%;top:calc(76px + var(--st));transform:translateX(-50%);width:min(92%,480px);text-align:center;padding:6px 14px 8px;border-radius:10px;border:1px solid var(--line);background:rgba(14,11,22,.86)}
 #bossbar b{font:900 19px var(--display);letter-spacing:.06em}
 #bossbar div{display:flex;gap:5px;margin:.3em 0}
@@ -76,7 +78,7 @@ dl.rows dt{color:var(--dim)}dl.rows dd{margin:0;font-weight:500}
 .sheet p{margin:.4em 0}
 .lead{color:var(--dim)}
 .sheet dl.rows{font-size:15px;gap:.25em 1em}
-.opts{display:grid;gap:8px;margin-top:14px}.opts.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.opts{display:grid;gap:8px;margin-top:14px}.opts.three{grid-template-columns:repeat(auto-fit,minmax(90px,1fr))}.opts.three.many .opt{flex-direction:column;justify-content:center;text-align:center;gap:.25em;font-size:15px}
 .opt{display:flex;align-items:center;gap:.6em;min-height:48px;padding:.5em .8em;text-align:left;border-radius:10px;border:1.5px solid var(--line);background:rgba(255,255,255,.04);font-weight:500}
 .opt i{flex:none;font:600 14px var(--mono);width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--c,#cfc4ee);color:#10101a}
 .opt:hover:not(:disabled){border-color:var(--c,var(--ink));background:rgba(255,255,255,.09)}
@@ -89,7 +91,7 @@ dl.rows dt{color:var(--dim)}dl.rows dd{margin:0;font-weight:500}
 .up{display:grid;align-content:start;gap:.35em;text-align:left;padding:12px;border-radius:12px;border:1.5px solid color-mix(in srgb,var(--c) 55%,transparent);background:color-mix(in srgb,var(--c) 10%,transparent)}
 .up:hover{background:color-mix(in srgb,var(--c) 24%,transparent)}
 .up b{font:900 18px/1.2 var(--display)}.up em{font:600 13px var(--mono);font-style:normal;color:var(--c)}.up span{font-size:14px;line-height:1.45}
-.up.evo{border-width:3px}
+.up.evo{border-width:3px}.up u{text-decoration:none;font-weight:700;color:var(--c)}
 .acts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
 .acts.stick{position:sticky;bottom:-20px;margin-bottom:-20px;padding:12px 0 18px;background:var(--panel)}
 .btn{display:inline-flex;align-items:center;min-height:46px;padding:0 1.2em;border-radius:10px;border:1.5px solid var(--ember);background:rgba(255,122,60,.18);color:var(--ink);font-weight:700;text-decoration:none}
@@ -107,14 +109,20 @@ dl.rows dt{color:var(--dim)}dl.rows dd{margin:0;font-weight:500}
 #title{place-items:center start;background:linear-gradient(90deg,rgba(10,8,16,.95) 0%,rgba(10,8,16,.86) 46%,rgba(10,8,16,0) 74%);padding-left:max(6vw,20px)}
 #title .in{max-width:min(470px,46vw)}
 #title h1{margin:0;font:900 clamp(46px,8vw,76px)/1.05 var(--display);text-shadow:0 0 30px rgba(255,106,43,.5)}
-#title .sub{margin:.3em 0 .9em;font-size:18px;color:#ffd9c4}
+#title .intro{margin:.7em 0 .9em}
+#units{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#units button{min-height:56px;padding:4px 2px;border-radius:10px;border:1.5px solid color-mix(in srgb,var(--c) 40%,transparent);background:color-mix(in srgb,var(--c) 9%,#0e0b16);font-weight:500;font-size:14.5px;line-height:1.25}
+#units button i{display:block;font:900 17px/1.2 var(--display);color:var(--c)}
+#units button:hover{background:color-mix(in srgb,var(--c) 22%,#0e0b16)}
+#units button[aria-pressed=true]{border-color:var(--c);background:color-mix(in srgb,var(--c) 34%,#0e0b16);font-weight:700}
+#about{margin:.6em 0 0;font-size:15px;color:#f3e6d8}
 #title dl{display:grid;grid-template-columns:auto 1fr;gap:.35em .9em;margin:1.2em 0 0;font-size:15px;color:var(--dim)}#title dd{margin:0}
 .seg{display:inline-flex;align-items:center;gap:4px;font-size:15px}
 .seg span{color:var(--dim);margin-right:.5em}
 .seg button{min-height:44px;min-width:58px;padding:0 .8em;border-radius:9px;border:1.5px solid var(--line);background:rgba(255,255,255,.04);font-weight:500}
 .seg button:hover{border-color:var(--ink)}
 .seg button[aria-pressed=true]{border-color:#8fe3c4;background:rgba(143,227,196,.2);font-weight:700}
-#pace{margin-top:1em}#pace p{margin:.4em 0 0;font-size:15px;color:#c9f3e2}
+#pace{margin-top:.8em}#pace p{margin:.4em 0 0;font-size:15px;color:#c9f3e2}
 .acts .seg{margin-right:auto}
 .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:1em}
 #best{font-size:15px;color:var(--dim);margin-top:.9em}
@@ -124,7 +132,8 @@ dl.rows dt{color:var(--dim)}dl.rows dd{margin:0;font-weight:500}
   #title{place-items:end start;padding:0 20px calc(26px + var(--sb));background:linear-gradient(0deg,rgba(10,8,16,.97) 45%,rgba(10,8,16,.7) 68%,rgba(10,8,16,0) 90%)}
   #mods{width:calc(100% - 20px);max-width:520px}.mod{flex:1;min-height:62px;padding:.3em .5em}
   #ghost{width:auto;right:calc(12px + var(--sr));top:auto;bottom:calc(136px + var(--sb))}
-  #side{left:12px;right:12px;width:auto}
+  #side{left:12px;right:12px;width:auto}#side.b{top:calc(134px + var(--st));padding:7px 12px}#hud:has(#side.b:not([hidden])) #bossbar p{display:none}
+  #mods.many{gap:5px}#mods.many .mod{grid-template-columns:1fr;justify-items:center;padding:.4em 0;row-gap:2px}#mods.many .mod i{grid-row:auto;width:24px;height:24px;font-size:13px}#mods.many .mod span{font-size:13.5px;text-align:center}#mods.many .mod small u{width:7px}
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:520px){
@@ -134,9 +143,10 @@ dl.rows dt{color:var(--dim)}dl.rows dd{margin:0;font-weight:500}
 }
 @media (max-height:460px){
   .sheet{padding:12px 18px;width:min(100%,860px)}.sheet h2{font-size:21px}.sheet dl.rows{font-size:14px;grid-template-columns:auto 1fr auto 1fr}.opt{min-height:42px}.opts{margin-top:8px}.tip{margin-top:8px;font-size:15px}.acts{margin-top:10px}.say{margin-top:.3em;padding-top:.3em}.sheet p{margin:.3em 0}
-  #title h1{font-size:38px}#title dl{display:none}#title .sub{margin:.1em 0 .3em}#title p{margin:.3em 0;font-size:15px}#pace{margin-top:.5em}.row{margin-top:.6em}
+  #title h1{font-size:38px}#title dl{display:none}#title .intro{display:none}#units{margin-top:.5em}#units button{min-height:44px;font-size:13px}#units button i{font-size:14px}#about{margin-top:.35em;font-size:14px}#pace p{display:none}#title p{margin:.3em 0;font-size:15px}#pace{margin-top:.5em}.row{margin-top:.6em}
   #low{justify-items:end;right:calc(12px + var(--sr))}#ghost{width:min(300px,38vw)}
-  #bossbar{top:58px}
+  #bossbar{top:6px;width:min(430px,calc(100vw - 330px));padding:4px 12px 6px}#bossbar b{font-size:17px}#bossbar p{display:none}#hud:has(#bossbar:not([hidden])) #clock{visibility:hidden}
+  #side,#ghost{width:min(260px,34vw)}#side.b .new{display:none}
 }
 .touch .k,.touch .hb b,.touch kbd{display:none}
 html:not(.touch) .tc{display:none}
@@ -161,17 +171,18 @@ html:not(.touch) .tc{display:none}
 <div id="title" class="modal">
   <div class="in">
     <h1>化學倖存者</h1>
-    <p class="sub">③ 化學鍵　試作版</p>
-    <p>失控的試劑瓶成群湧來。你會自動瞄準並攻擊，要做的是看清楚目標是什麼物質，換成對的化學鍵。用錯的打不動，學長會給你提示。</p>
+    <p class="intro">失控的試劑瓶成群湧來。你會自動攻擊，要做的是看清楚目標，換成對的模組。用錯的打不動，學長會給你提示。</p>
+    <div id="units" role="group" aria-label="單元"></div>
+    <p id="about"></p>
     <div id="pace"></div>
     <div class="row"><button class="btn" id="bStart">開始　<kbd style="margin-left:.5em">Enter</kbd></button><button class="btn q" id="bMute">音效 開</button><a class="btn q" href="index.html">鍵結熔爐</a></div>
     <p id="best" hidden></p>
     <dl id="keys">
       <dt class="k"><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dt><dd class="k">移動，也可以用方向鍵</dd>
-      <dt class="k"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd class="k">換成離子鍵、共價鍵、金屬鍵</dd>
+      <dt class="k"><kbd>1</kbd> – <kbd>5</kbd></dt><dd class="k">換模組，每個單元的模組不同</dd>
       <dt class="k"><kbd>E</kbd></dt><dd class="k">暫停並查看物質資料</dd>
       <dt class="tc">拖曳畫面</dt><dd class="tc">移動</dd>
-      <dt class="tc">下方按鈕</dt><dd class="tc">換成離子鍵、共價鍵、金屬鍵</dd>
+      <dt class="tc">下方按鈕</dt><dd class="tc">換模組，每個單元的模組不同</dd>
       <dt>點一下瓶子</dt><dd>指定攻擊目標</dd>
     </dl>
   </div>
@@ -187,7 +198,9 @@ html:not(.touch) .tc{display:none}
 <script src="data/green.js"></script>
 <script src="data/king.js"></script>
 <script src="data/behave.js"></script>
+<script src="data/sv_core.js"></script>
 <script src="data/sv_bond.js"></script>
+<script src="data/sv_units.js"></script>
 <script src="js/survivor.js"></script>
 </body>
 </html>
